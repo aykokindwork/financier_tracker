@@ -1,0 +1,6 @@
+Secrets and environment files
+.env
+!.env.example
+
+ide
+.idea
