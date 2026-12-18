@@ -1,0 +1,14 @@
+package apperr
+
+// Общие (используются на всех уровнях)
+var (
+	ErrNotFound      = New(KindNotFound, "not_found", "resource not found")
+	ErrAlreadyExists = New(KindConflict, "already_exists", "resource already exists")
+)
+
+// Auth
+var (
+	ErrUnauthorized       = New(KindUnauthorized, "unauthorized", "unauthorized")
+	ErrInvalidCredentials = New(KindUnauthorized, "invalid_credentials", "invalid credentials")
+	ErrPasswordTooLong    = New(KindInvalid, "password_too_long", "password must be at most 72 bytes")
+)
