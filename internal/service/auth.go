@@ -36,7 +36,7 @@ func NewAuthService(repo UserRepo, secret string, ttl time.Duration) *AuthServic
 func normalizeEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 func (s *AuthService) Register(ctx context.Context, email, password string) (model.User, error) {
-	if len(password) > 72 { // len считает байты
+	if len(password) > 72 {
 		return model.User{}, apperr.ErrPasswordTooLong
 	}
 

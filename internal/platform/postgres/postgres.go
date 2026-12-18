@@ -20,7 +20,6 @@ func Open(ctx context.Context, dsn string) (*gorm.DB, *sql.DB, error) {
 		return nil, nil, err
 	}
 
-	// TODO: подберите значения и объясните себе почему
 	sqlDB.SetMaxOpenConns(20)
 	sqlDB.SetMaxIdleConns(5)
 	sqlDB.SetConnMaxLifetime(30 * time.Minute)

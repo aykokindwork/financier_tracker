@@ -34,7 +34,7 @@ func run() error {
 		return err
 	}
 
-	gdb, sqlDB, err := postgres.Open(ctx, cfg.DBDSN) // gorm.DB пригодится со дня 2
+	gdb, sqlDB, err := postgres.Open(ctx, cfg.DBDSN)
 	if err != nil {
 		return err
 	}

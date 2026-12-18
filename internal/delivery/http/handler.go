@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Pinger объявлен тут, где используется; *sql.DB его удовлетворяет.
 type Pinger interface {
 	PingContext(ctx context.Context) error
 }
@@ -24,7 +23,7 @@ func NewRouter(db Pinger, auth AuthService) *gin.Engine {
 	r.POST("/auth/login", ah.Login)
 
 	api := r.Group("/", AuthMiddleware(auth))
-	api.GET("/me", func(c *gin.Context) { // временный, для проверки middleware
+	api.GET("/me", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"user_id": UserID(c)})
 	})
 	return r
@@ -50,7 +49,7 @@ func Register(r *gin.Engine, db Pinger, auth AuthService) {
 	r.POST("/auth/login", ah.Login)
 
 	api := r.Group("/", httpx.Auth(auth))
-	api.GET("/me", func(c *gin.Context) { // временный
+	api.GET("/me", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"user_id": httpx.UserID(c)})
 	})
 }

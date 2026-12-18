@@ -48,7 +48,6 @@ var statusByKind = map[apperr.Kind]int{
 	apperr.KindConflict:     http.StatusConflict,
 }
 
-// ErrorHandler должен быть зарегистрирован до роутов.
 func ErrorHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
