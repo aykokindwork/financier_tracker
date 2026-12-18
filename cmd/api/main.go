@@ -12,7 +12,10 @@ import (
 
 	"github.com/aykokindwork/financier_tracker/internal/config"
 	delivery "github.com/aykokindwork/financier_tracker/internal/delivery/http"
+	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/postgres"
+	"github.com/aykokindwork/financier_tracker/internal/repository"
+	"github.com/aykokindwork/financier_tracker/internal/service"
 )
 
 func main() {
@@ -31,15 +34,18 @@ func run() error {
 		return err
 	}
 
-	_, sqlDB, err := postgres.Open(ctx, cfg.DBDSN) // gorm.DB пригодится со дня 2
+	gdb, sqlDB, err := postgres.Open(ctx, cfg.DBDSN) // gorm.DB пригодится со дня 2
 	if err != nil {
 		return err
 	}
 	defer sqlDB.Close()
 
+	engine := httpx.NewEngine()
+	authSvc := service.NewAuthService(repository.NewUserRepository(gdb), cfg.JWTSecret, cfg.TokenTTL)
+	delivery.Register(engine, sqlDB, authSvc)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           delivery.NewRouter(sqlDB),
+		Handler:           engine,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
