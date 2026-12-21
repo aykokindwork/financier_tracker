@@ -21,10 +21,10 @@ type AuthHandler struct{ svc AuthService }
 
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req schema.RegisterRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		httpx.Invalid(c, err)
+	if !httpx.BindJSON(c, &req) {
 		return
 	}
+
 	u, err := h.svc.Register(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
 		_ = c.Error(err)
@@ -35,10 +35,10 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req schema.LoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		httpx.Invalid(c, err)
+	if !httpx.BindJSON(c, &req) {
 		return
 	}
+
 	token, err := h.svc.Login(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
 		_ = c.Error(err)

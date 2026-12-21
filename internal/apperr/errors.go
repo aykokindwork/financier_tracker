@@ -12,3 +12,8 @@ var (
 	ErrInvalidCredentials = New(KindUnauthorized, "invalid_credentials", "invalid credentials")
 	ErrPasswordTooLong    = New(KindInvalid, "password_too_long", "password must be at most 72 bytes")
 )
+
+// Accounts / Categories
+var (
+	ErrInvalidName = New(KindInvalid, "invalid_name", "name must not be blank")
+)

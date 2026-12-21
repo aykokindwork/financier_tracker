@@ -8,11 +8,10 @@ import (
 
 	"github.com/aykokindwork/financier_tracker/internal/apperr"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
 const userIDKey = "userID"
-
-var errUnauthorized = apperr.New(apperr.KindUnauthorized, "unauthorized", "unauthorized")
 
 type TokenParser interface {
 	ParseToken(token string) (int64, error)
@@ -22,13 +21,13 @@ func Auth(p TokenParser) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
 		if !ok || token == "" {
-			_ = c.Error(errUnauthorized)
+			_ = c.Error(apperr.ErrUnauthorized)
 			c.Abort()
 			return
 		}
 		uid, err := p.ParseToken(token)
 		if err != nil {
-			_ = c.Error(errUnauthorized)
+			_ = c.Error(apperr.ErrUnauthorized)
 			c.Abort()
 			return
 		}
@@ -68,7 +67,30 @@ func ErrorHandler() gin.HandlerFunc {
 	}
 }
 
-// Invalid: ошибка биндинга/валидации запроса -> 400.
 func Invalid(c *gin.Context, err error) {
-	_ = c.Error(apperr.New(apperr.KindInvalid, "invalid_request", err.Error()))
+	msg := "invalid request body"
+	var ve validator.ValidationErrors
+	if errors.As(err, &ve) && len(ve) > 0 {
+		f := ve[0]
+		msg = strings.ToLower(f.Field()) + " is invalid (" + f.Tag() + ")"
+	}
+	_ = c.Error(apperr.New(apperr.KindInvalid, "invalid_request", msg))
+}
+
+type Validator interface {
+	Validate() error
+}
+
+func BindJSON(c *gin.Context, req any) bool {
+	if err := c.ShouldBindJSON(req); err != nil {
+		Invalid(c, err)
+		return false
+	}
+	if v, ok := req.(Validator); ok {
+		if err := v.Validate(); err != nil {
+			_ = c.Error(err)
+			return false
+		}
+	}
+	return true
 }
