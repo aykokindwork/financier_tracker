@@ -2,7 +2,11 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/apperr"
@@ -15,7 +19,7 @@ const (
 )
 
 type TransactionRepo interface {
-	Create(ctx context.Context, t *model.Transaction) error
+	CreateIdempotent(ctx context.Context, t *model.Transaction) (model.Transaction, bool, error)
 	GetByID(ctx context.Context, userID, id int64) (model.Transaction, error)
 	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
 }
@@ -38,35 +42,60 @@ func NewTransactionService(repo TransactionRepo, accounts AccountReader, categor
 	return &TransactionService{repo: repo, accounts: accounts, categories: categories}
 }
 
-func (s *TransactionService) Create(ctx context.Context, userID int64, t model.Transaction) (model.Transaction, error) {
-	if t.Amount <= 0 {
-		return model.Transaction{}, apperr.ErrInvalidAmount
+func (s *TransactionService) Create(ctx context.Context, userID int64, key string, t model.Transaction) (model.Transaction, bool, error) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return model.Transaction{}, false, apperr.ErrIdempotencyKeyRequired
 	}
+	if len(key) > maxKeyLen {
+		return model.Transaction{}, false, apperr.ErrIdempotencyKeyInvalid
+	}
+
+	if t.Amount <= 0 {
+		return model.Transaction{}, false, apperr.ErrInvalidAmount
+	}
+
+	hash := requestHash(t)
+
 	if _, err := s.accounts.GetByID(ctx, userID, t.AccountID); err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
-			return model.Transaction{}, apperr.ErrAccountNotFound
+			return model.Transaction{}, false, apperr.ErrAccountNotFound
 		}
-		return model.Transaction{}, err
+		return model.Transaction{}, false, err
 	}
+
 	cat, err := s.categories.GetByID(ctx, userID, t.CategoryID)
 	if err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
-			return model.Transaction{}, apperr.ErrCategoryNotFound
+			return model.Transaction{}, false, apperr.ErrCategoryNotFound
 		}
-		return model.Transaction{}, err
+		return model.Transaction{}, false, err
 	}
 
 	t.UserID = userID
 	t.Kind = cat.Kind
+
 	if t.OccurredAt.IsZero() {
 		t.OccurredAt = time.Now()
 	}
 	t.OccurredAt = t.OccurredAt.UTC()
 
-	if err := s.repo.Create(ctx, &t); err != nil {
-		return model.Transaction{}, err
+	t.IdempotencyKey = &key
+	t.RequestHash = &hash
+
+	stored, created, err := s.repo.CreateIdempotent(ctx, &t)
+	if err != nil {
+		return model.Transaction{}, false, err
 	}
-	return t, nil
+
+	if created {
+		return stored, false, nil
+	}
+
+	if stored.RequestHash == nil || *stored.RequestHash != hash {
+		return model.Transaction{}, false, apperr.ErrIdempotencyKeyReused
+	}
+	return stored, true, nil
 }
 
 func (s *TransactionService) Get(ctx context.Context, userID, id int64) (model.Transaction, error) {
@@ -81,4 +110,22 @@ func (s *TransactionService) List(ctx context.Context, userID int64, f model.Tra
 		f.Limit = maxLimit
 	}
 	return s.repo.List(ctx, userID, f)
+}
+
+const maxKeyLen = 255
+
+func requestHash(t model.Transaction) string {
+	occurred := ""
+	if !t.OccurredAt.IsZero() {
+		occurred = t.OccurredAt.UTC().Format(time.RFC3339Nano)
+	}
+	payload, _ := json.Marshal(struct {
+		AccountID   int64  `json:"a"`
+		CategoryID  int64  `json:"c"`
+		Amount      int64  `json:"m"`
+		OccurredAt  string `json:"o"`
+		Description string `json:"d"`
+	}{t.AccountID, t.CategoryID, t.Amount, occurred, t.Description})
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
 }

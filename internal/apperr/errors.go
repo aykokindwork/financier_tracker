@@ -25,3 +25,10 @@ var (
 	ErrAccountNotFound  = New(KindNotFound, "account_not_found", "account not found")
 	ErrCategoryNotFound = New(KindNotFound, "category_not_found", "category not found")
 )
+
+// Idempotency
+var (
+	ErrIdempotencyKeyRequired = New(KindInvalid, "idempotency_key_required", "Idempotency-Key header is required")
+	ErrIdempotencyKeyInvalid  = New(KindInvalid, "idempotency_key_invalid", "Idempotency-Key must be 1-255 characters")
+	ErrIdempotencyKeyReused   = New(KindConflict, "idempotency_key_reused", "Idempotency-Key was already used with a different request")
+)
