@@ -5,6 +5,7 @@ import (
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type TransactionRepository struct{ db *gorm.DB }
@@ -13,8 +14,28 @@ func NewTransactionRepository(db *gorm.DB) *TransactionRepository {
 	return &TransactionRepository{db: db}
 }
 
-func (r *TransactionRepository) Create(ctx context.Context, t *model.Transaction) error {
-	return r.db.WithContext(ctx).Create(t).Error
+func (r *TransactionRepository) CreateIdempotent(ctx context.Context, t *model.Transaction) (model.Transaction, bool, error) {
+	res := r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{
+			Columns: []clause.Column{
+				{Name: "user_id"},
+				{Name: "idempotency_key"},
+			},
+			DoNothing: true,
+		}).
+		Create(t)
+	if res.Error != nil {
+		return model.Transaction{}, false, res.Error
+	}
+	if res.RowsAffected == 1 {
+		return *t, true, nil
+	}
+
+	var existing model.Transaction
+	err := r.db.WithContext(ctx).
+		Where("user_id = ? AND idempotency_key = ?", t.UserID, *t.IdempotencyKey).
+		First(&existing).Error
+	return existing, false, mapFindErr(err)
 }
 
 func (r *TransactionRepository) GetByID(ctx context.Context, userID, id int64) (model.Transaction, error) {

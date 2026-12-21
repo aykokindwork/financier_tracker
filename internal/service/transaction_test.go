@@ -29,7 +29,11 @@ func TestTransactionCreate_RejectsNonPositiveAmount(t *testing.T) {
 	for _, amount := range []int64{0, -1, -1250} {
 		svc, repo := newTxService()
 
-		_, err := svc.Create(ctx, owner, model.Transaction{AccountID: 1, CategoryID: 1, Amount: amount})
+		_, _, err := svc.Create(ctx, owner, "k1", model.Transaction{
+			AccountID:  1,
+			CategoryID: 1,
+			Amount:     amount,
+		})
 
 		require.ErrorIs(t, err, apperr.ErrInvalidAmount)
 		require.Empty(t, repo.created)
@@ -52,7 +56,11 @@ func TestTransactionCreate_OwnershipOfAccountAndCategory(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, repo := newTxService()
 
-			_, err := svc.Create(ctx, owner, model.Transaction{AccountID: tc.accountID, CategoryID: tc.categoryID, Amount: 100})
+			_, _, err := svc.Create(ctx, owner, "k1", model.Transaction{
+				AccountID:  tc.accountID,
+				CategoryID: tc.categoryID,
+				Amount:     100,
+			})
 
 			require.ErrorIs(t, err, tc.want)
 			require.Empty(t, repo.created)
@@ -63,10 +71,21 @@ func TestTransactionCreate_OwnershipOfAccountAndCategory(t *testing.T) {
 func TestTransactionCreate_KindAndUserComeFromServer(t *testing.T) {
 	svc, repo := newTxService()
 
-	expense, err := svc.Create(ctx, owner, model.Transaction{AccountID: 1, CategoryID: 1, Amount: 100,
-		UserID: 777, Kind: model.CategoryKindIncome}) // клиентские значения должны быть перезаписаны
+	expense, _, err := svc.Create(ctx, owner, "k1", model.Transaction{
+		AccountID:  1,
+		CategoryID: 1,
+		Amount:     100,
+		UserID:     777,
+		Kind:       model.CategoryKindIncome,
+	},
+	)
 	require.NoError(t, err)
-	income, err := svc.Create(ctx, owner, model.Transaction{AccountID: 1, CategoryID: 2, Amount: 100})
+
+	income, _, err := svc.Create(ctx, owner, "k1", model.Transaction{
+		AccountID:  1,
+		CategoryID: 2,
+		Amount:     100,
+	})
 	require.NoError(t, err)
 
 	require.Equal(t, model.CategoryKindExpense, expense.Kind)
@@ -78,15 +97,24 @@ func TestTransactionCreate_KindAndUserComeFromServer(t *testing.T) {
 func TestTransactionCreate_OccurredAt(t *testing.T) {
 	svc, _ := newTxService()
 
-	def, err := svc.Create(ctx, owner, model.Transaction{AccountID: 1, CategoryID: 1, Amount: 100})
+	def, _, err := svc.Create(ctx, owner, "k1", model.Transaction{
+		AccountID:  1,
+		CategoryID: 1,
+		Amount:     100,
+	})
 	require.NoError(t, err)
 	require.WithinDuration(t, time.Now(), def.OccurredAt, 2*time.Second)
 	require.Equal(t, "UTC", def.OccurredAt.Location().String())
 
 	local := time.Date(2026, 12, 20, 15, 0, 0, 0, time.FixedZone("UTC+5", 5*3600))
-	got, err := svc.Create(ctx, owner, model.Transaction{AccountID: 1, CategoryID: 1, Amount: 100, OccurredAt: local})
+	got, _, err := svc.Create(ctx, owner, "k1", model.Transaction{
+		AccountID:  1,
+		CategoryID: 1,
+		Amount:     100,
+		OccurredAt: local,
+	})
 	require.NoError(t, err)
-	require.True(t, got.OccurredAt.Equal(local)) // тот же момент времени
+	require.True(t, got.OccurredAt.Equal(local))
 	require.Equal(t, "UTC", got.OccurredAt.Location().String())
 }
 

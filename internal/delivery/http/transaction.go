@@ -11,7 +11,7 @@ import (
 )
 
 type TransactionService interface {
-	Create(ctx context.Context, userID int64, t model.Transaction) (model.Transaction, error)
+	Create(ctx context.Context, userID int64, key string, t model.Transaction) (model.Transaction, bool, error)
 	Get(ctx context.Context, userID, id int64) (model.Transaction, error)
 	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
 }
@@ -47,11 +47,16 @@ func (h *TransactionHandler) Create(c *gin.Context) {
 	if req.OccurredAt != nil {
 		in.OccurredAt = *req.OccurredAt
 	}
-	t, err := h.svc.Create(c.Request.Context(), httpx.UserID(c), in)
+
+	t, replayed, err := h.svc.Create(c.Request.Context(), httpx.UserID(c), c.GetHeader("Idempotency-Key"), in)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
+	if replayed {
+		c.Header("Idempotent-Replayed", "true")
+	}
+
 	c.JSON(http.StatusCreated, toTransactionResponse(t))
 }
 

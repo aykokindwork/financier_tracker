@@ -37,10 +37,16 @@ type fakeTxRepo struct {
 	lastFilter model.TransactionFilter
 }
 
-func (f *fakeTxRepo) Create(_ context.Context, t *model.Transaction) error {
+func (f *fakeTxRepo) CreateIdempotent(_ context.Context, t *model.Transaction) (model.Transaction, bool, error) {
+	for _, e := range f.created {
+		if e.UserID == t.UserID && e.IdempotencyKey != nil && t.IdempotencyKey != nil &&
+			*e.IdempotencyKey == *t.IdempotencyKey {
+			return e, false, nil
+		}
+	}
 	t.ID = int64(len(f.created) + 1)
 	f.created = append(f.created, *t)
-	return nil
+	return *t, true, nil
 }
 
 func (f *fakeTxRepo) GetByID(context.Context, int64, int64) (model.Transaction, error) {
