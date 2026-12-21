@@ -17,3 +17,11 @@ var (
 var (
 	ErrInvalidName = New(KindInvalid, "invalid_name", "name must not be blank")
 )
+
+// Transactions
+var (
+	ErrInvalidAmount    = New(KindInvalid, "invalid_amount", "amount must be greater than zero")
+	ErrInvalidPeriod    = New(KindInvalid, "invalid_period", "from must not be after to")
+	ErrAccountNotFound  = New(KindNotFound, "account_not_found", "account not found")
+	ErrCategoryNotFound = New(KindNotFound, "category_not_found", "category not found")
+)

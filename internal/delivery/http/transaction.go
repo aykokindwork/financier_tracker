@@ -1,0 +1,93 @@
+package http
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/aykokindwork/financier_tracker/internal/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
+	"github.com/aykokindwork/financier_tracker/internal/schema"
+	"github.com/gin-gonic/gin"
+)
+
+type TransactionService interface {
+	Create(ctx context.Context, userID int64, t model.Transaction) (model.Transaction, error)
+	Get(ctx context.Context, userID, id int64) (model.Transaction, error)
+	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
+}
+
+type TransactionHandler struct {
+	svc TransactionService
+}
+
+func toTransactionResponse(t model.Transaction) schema.TransactionResponse {
+	return schema.TransactionResponse{
+		ID:          t.ID,
+		AccountID:   t.AccountID,
+		CategoryID:  t.CategoryID,
+		Kind:        t.Kind,
+		Amount:      t.Amount,
+		OccurredAt:  t.OccurredAt.UTC(),
+		Description: t.Description,
+		CreatedAt:   t.CreatedAt.UTC(),
+	}
+}
+
+func (h *TransactionHandler) Create(c *gin.Context) {
+	var req schema.CreateTransactionRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+	in := model.Transaction{
+		AccountID:   req.AccountID,
+		CategoryID:  req.CategoryID,
+		Amount:      req.Amount,
+		Description: req.Description,
+	}
+	if req.OccurredAt != nil {
+		in.OccurredAt = *req.OccurredAt
+	}
+	t, err := h.svc.Create(c.Request.Context(), httpx.UserID(c), in)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusCreated, toTransactionResponse(t))
+}
+
+func (h *TransactionHandler) Get(c *gin.Context) {
+	id, ok := httpx.ParamID(c, "id")
+	if !ok {
+		return
+	}
+	t, err := h.svc.Get(c.Request.Context(), httpx.UserID(c), id)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, toTransactionResponse(t))
+}
+
+func (h *TransactionHandler) List(c *gin.Context) {
+	var q schema.ListTransactionsQuery
+	if !httpx.BindQuery(c, &q) {
+		return
+	}
+	list, err := h.svc.List(c.Request.Context(), httpx.UserID(c), model.TransactionFilter{
+		AccountID:  q.AccountID,
+		CategoryID: q.CategoryID,
+		From:       q.From,
+		To:         q.To,
+		Limit:      q.Limit,
+		Offset:     q.Offset,
+	})
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	out := make([]schema.TransactionResponse, 0, len(list))
+	for _, t := range list {
+		out = append(out, toTransactionResponse(t))
+	}
+	c.JSON(http.StatusOK, out)
+}

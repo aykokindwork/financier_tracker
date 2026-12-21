@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/aykokindwork/financier_tracker/internal/apperr"
@@ -82,7 +83,15 @@ type Validator interface {
 }
 
 func BindJSON(c *gin.Context, req any) bool {
-	if err := c.ShouldBindJSON(req); err != nil {
+	return bind(c, req, c.ShouldBindJSON)
+}
+
+func BindQuery(c *gin.Context, req any) bool {
+	return bind(c, req, c.ShouldBindQuery)
+}
+
+func bind(c *gin.Context, req any, fn func(any) error) bool {
+	if err := fn(req); err != nil {
 		Invalid(c, err)
 		return false
 	}
@@ -93,4 +102,13 @@ func BindJSON(c *gin.Context, req any) bool {
 		}
 	}
 	return true
+}
+
+func ParamID(c *gin.Context, name string) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param(name), 10, 64)
+	if err != nil || id <= 0 {
+		_ = c.Error(apperr.New(apperr.KindInvalid, "invalid_request", "invalid "+name))
+		return 0, false
+	}
+	return id, true
 }

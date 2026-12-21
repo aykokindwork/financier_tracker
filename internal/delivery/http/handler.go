@@ -14,10 +14,11 @@ type Pinger interface {
 }
 
 type Handler struct {
-	DB         Pinger
-	Auth       AuthService
-	Accounts   AccountService
-	Categories CategoryService
+	DB           Pinger
+	Auth         AuthService
+	Accounts     AccountService
+	Categories   CategoryService
+	Transactions TransactionService
 }
 
 func Register(r *gin.Engine, h Handler) {
@@ -37,6 +38,11 @@ func Register(r *gin.Engine, h Handler) {
 	cat := &CategoryHandler{svc: h.Categories}
 	api.POST("/categories", cat.Create)
 	api.GET("/categories", cat.List)
+
+	tx := &TransactionHandler{svc: h.Transactions}
+	api.POST("/transactions", tx.Create)
+	api.GET("/transactions", tx.List)
+	api.GET("/transactions/:id", tx.Get)
 }
 
 func healthz(db Pinger) gin.HandlerFunc {
