@@ -81,7 +81,7 @@ func TestTransactionCreate_KindAndUserComeFromServer(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	income, _, err := svc.Create(ctx, owner, "k1", model.Transaction{
+	income, _, err := svc.Create(ctx, owner, "k2", model.Transaction{
 		AccountID:  1,
 		CategoryID: 2,
 		Amount:     100,
@@ -107,7 +107,7 @@ func TestTransactionCreate_OccurredAt(t *testing.T) {
 	require.Equal(t, "UTC", def.OccurredAt.Location().String())
 
 	local := time.Date(2026, 12, 20, 15, 0, 0, 0, time.FixedZone("UTC+5", 5*3600))
-	got, _, err := svc.Create(ctx, owner, "k1", model.Transaction{
+	got, _, err := svc.Create(ctx, owner, "k2", model.Transaction{
 		AccountID:  1,
 		CategoryID: 1,
 		Amount:     100,

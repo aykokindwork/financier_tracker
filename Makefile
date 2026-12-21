@@ -30,3 +30,17 @@ cover:
 	go test ./... -cover -count=1
 
 check: vet test
+
+TEST_DB_DSN ?= postgres://finance:finance@localhost:5432/finance_test?sslmode=disable
+
+test-db:
+	@docker compose exec -T postgres psql -U finance -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='finance_test'" | grep -q 1 || \
+		docker compose exec -T postgres psql -U finance -d postgres -c "CREATE DATABASE finance_test"
+
+# -p 1: пакеты по очереди, они делят одну БД
+test-integration: test-db
+	TEST_DB_DSN="$(TEST_DB_DSN)" go test -tags=integration -p 1 ./... -race -count=1
+
+# повторы для поиска редких гонок
+test-stress: test-db
+	TEST_DB_DSN="$(TEST_DB_DSN)" go test -tags=integration -p 1 ./internal/delivery/http -race -count=20 -run Concurrent
