@@ -13,20 +13,30 @@ type Pinger interface {
 	PingContext(ctx context.Context) error
 }
 
-func NewRouter(db Pinger, auth AuthService) *gin.Engine {
-	r := gin.New()
-	r.Use(gin.Recovery(), gin.Logger())
-	r.GET("/healthz", healthz(db))
+type Handler struct {
+	DB         Pinger
+	Auth       AuthService
+	Accounts   AccountService
+	Categories CategoryService
+}
 
-	ah := &AuthHandler{svc: auth}
+func Register(r *gin.Engine, h Handler) {
+	r.GET("/healthz", healthz(h.DB))
+
+	ah := &AuthHandler{svc: h.Auth}
 	r.POST("/auth/register", ah.Register)
 	r.POST("/auth/login", ah.Login)
 
-	api := r.Group("/", AuthMiddleware(auth))
-	api.GET("/me", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"user_id": UserID(c)})
-	})
-	return r
+	api := r.Group("/", httpx.Auth(h.Auth))
+
+	acc := &AccountHandler{svc: h.Accounts}
+	api.POST("/accounts", acc.Create)
+	api.GET("/accounts", acc.List)
+	api.GET("/accounts/:id", acc.Get)
+
+	cat := &CategoryHandler{svc: h.Categories}
+	api.POST("/categories", cat.Create)
+	api.GET("/categories", cat.List)
 }
 
 func healthz(db Pinger) gin.HandlerFunc {
@@ -39,17 +49,4 @@ func healthz(db Pinger) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	}
-}
-
-func Register(r *gin.Engine, db Pinger, auth AuthService) {
-	r.GET("/healthz", healthz(db))
-
-	ah := &AuthHandler{svc: auth}
-	r.POST("/auth/register", ah.Register)
-	r.POST("/auth/login", ah.Login)
-
-	api := r.Group("/", httpx.Auth(auth))
-	api.GET("/me", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"user_id": httpx.UserID(c)})
-	})
 }

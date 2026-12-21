@@ -1,15 +1,36 @@
 package schema
 
-import "time"
+import (
+	"strings"
+	"time"
+
+	"github.com/aykokindwork/financier_tracker/internal/apperr"
+)
 
 type RegisterRequest struct {
 	Email    string `json:"email"    binding:"required,email"`
 	Password string `json:"password" binding:"required,min=8"`
 }
 
+func (r *RegisterRequest) Validate() error {
+	r.Email = strings.TrimSpace(r.Email)
+	if r.Email == "" || r.Password == "" {
+		return apperr.ErrInvalidName
+	}
+	return nil
+}
+
 type LoginRequest struct {
 	Email    string `json:"email"    binding:"required,email"`
 	Password string `json:"password" binding:"required"`
+}
+
+func (r *LoginRequest) Validate() error {
+	r.Email = strings.TrimSpace(r.Email)
+	if r.Email == "" || r.Password == "" {
+		return apperr.ErrInvalidName
+	}
+	return nil
 }
 
 type UserResponse struct {
