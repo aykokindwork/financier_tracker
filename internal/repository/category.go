@@ -20,3 +20,9 @@ func (r *CategoryRepository) ListByUserID(ctx context.Context, userID int64) ([]
 	err := r.db.WithContext(ctx).Where("user_id = ?", userID).Order("id").Find(&out).Error
 	return out, err
 }
+
+func (r *CategoryRepository) GetByID(ctx context.Context, userID, id int64) (model.Category, error) {
+	var c model.Category
+	err := r.db.WithContext(ctx).Where("id = ? AND user_id = ?", id, userID).First(&c).Error
+	return c, mapFindErr(err)
+}

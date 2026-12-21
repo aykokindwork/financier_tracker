@@ -42,11 +42,17 @@ func run() error {
 
 	engine := httpx.NewEngine()
 	authSvc := service.NewAuthService(repository.NewUserRepository(gdb), cfg.JWTSecret, cfg.TokenTTL)
+
+	accountRepo := repository.NewAccountRepository(gdb)
+	categoryRepo := repository.NewCategoryRepository(gdb)
+	txRepo := repository.NewTransactionRepository(gdb)
+
 	delivery.Register(engine, delivery.Handler{
-		DB:         sqlDB,
-		Auth:       authSvc,
-		Accounts:   service.NewAccountService(repository.NewAccountRepository(gdb)),
-		Categories: service.NewCategoryService(repository.NewCategoryRepository(gdb)),
+		DB:           sqlDB,
+		Auth:         authSvc,
+		Accounts:     service.NewAccountService(accountRepo),
+		Categories:   service.NewCategoryService(categoryRepo),
+		Transactions: service.NewTransactionService(txRepo, accountRepo, categoryRepo),
 	})
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
