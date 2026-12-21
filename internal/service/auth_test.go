@@ -1,0 +1,123 @@
+package service
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/aykokindwork/financier_tracker/internal/apperr"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
+)
+
+const testSecret = "test-secret-1234567890"
+
+var ctx = context.Background()
+
+func newAuth() (*AuthService, *fakeUserRepo) {
+	repo := newFakeUserRepo()
+	return NewAuthService(repo, testSecret, time.Hour), repo
+}
+
+func TestRegister_NormalizesEmailAndHashesPassword(t *testing.T) {
+	s, _ := newAuth()
+
+	u, err := s.Register(ctx, "  A@B.com ", "password123")
+
+	require.NoError(t, err)
+	require.Equal(t, "a@b.com", u.Email)
+	require.NotEqual(t, "password123", u.PasswordHash)
+	require.NoError(t, bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte("password123")))
+}
+
+func TestRegister_DuplicateEmailIsCaseInsensitive(t *testing.T) {
+	s, _ := newAuth()
+	_, err := s.Register(ctx, "a@b.com", "password123")
+	require.NoError(t, err)
+
+	_, err = s.Register(ctx, "A@B.COM", "password123")
+
+	require.ErrorIs(t, err, apperr.ErrAlreadyExists)
+}
+
+func TestRegister_PasswordLimitIsInBytes(t *testing.T) {
+	s, _ := newAuth()
+
+	cases := map[string]string{
+		"73 ascii bytes":     strings.Repeat("a", 73),
+		"19 emoji, 76 bytes": strings.Repeat("😀", 19),
+	}
+	for name, pass := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := s.Register(ctx, "a@b.com", pass)
+			require.ErrorIs(t, err, apperr.ErrPasswordTooLong)
+		})
+	}
+
+	_, err := s.Register(ctx, "ok@b.com", strings.Repeat("a", 72))
+	require.NoError(t, err)
+}
+
+func TestLogin_FailuresAreIndistinguishable(t *testing.T) {
+	s, _ := newAuth()
+	_, err := s.Register(ctx, "a@b.com", "password123")
+	require.NoError(t, err)
+
+	_, errWrongPass := s.Login(ctx, "a@b.com", "wrong-password")
+	_, errNoUser := s.Login(ctx, "nobody@b.com", "password123")
+
+	require.ErrorIs(t, errWrongPass, apperr.ErrInvalidCredentials)
+	require.ErrorIs(t, errNoUser, apperr.ErrInvalidCredentials)
+}
+
+func TestToken_RoundTrip(t *testing.T) {
+	s, _ := newAuth()
+	u, err := s.Register(ctx, "a@b.com", "password123")
+	require.NoError(t, err)
+
+	token, err := s.Login(ctx, " A@b.com", "password123") // email нормализуется и при входе
+	require.NoError(t, err)
+
+	id, err := s.ParseToken(token)
+	require.NoError(t, err)
+	require.Equal(t, u.ID, id)
+}
+
+func TestParseToken_RejectsBadTokens(t *testing.T) {
+	s, repo := newAuth()
+	_, err := s.Register(ctx, "a@b.com", "password123")
+	require.NoError(t, err)
+	good, err := s.Login(ctx, "a@b.com", "password123")
+	require.NoError(t, err)
+
+	other := NewAuthService(repo, "another-secret-0987654321", time.Hour)
+	expired := NewAuthService(repo, testSecret, -time.Minute)
+	expiredToken, err := expired.Login(ctx, "a@b.com", "password123")
+	require.NoError(t, err)
+
+	noneToken, err := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.RegisteredClaims{
+		Subject:   "1",
+		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+	}).SignedString(jwt.UnsafeAllowNoneSignatureType)
+	require.NoError(t, err)
+
+	cases := map[string]struct {
+		parser *AuthService
+		token  string
+	}{
+		"garbage":          {s, "garbage"},
+		"empty":            {s, ""},
+		"wrong secret":     {other, good},
+		"expired":          {s, expiredToken},
+		"alg none":         {s, noneToken},
+		"tampered payload": {s, good[:len(good)-3] + "xyz"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := tc.parser.ParseToken(tc.token)
+			require.Error(t, err)
+		})
+	}
+}
