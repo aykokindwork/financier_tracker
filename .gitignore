@@ -2,5 +2,6 @@ Secrets and environment files
 .env
 !.env.example
 
-ide
 .idea
+.ideatestdata/big.csv
+testdata/big.csv

@@ -3,9 +3,12 @@ package service
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -46,6 +49,49 @@ func (f *fakeImportRepo) HashesByKeys(_ context.Context, _ int64, keys []string)
 		}
 	}
 	return out, nil
+}
+
+// Второй вызов падает, остальные висят, пока не отменят контекст.
+type failingImportRepo struct {
+	calls atomic.Int32
+}
+
+func (f *failingImportRepo) CreateBatch(ctx context.Context, _ []model.Transaction) (int, []int, error) {
+	if f.calls.Add(1) == 2 {
+		return 0, nil, io.ErrUnexpectedEOF
+	}
+	<-ctx.Done()
+	return 0, nil, ctx.Err()
+}
+
+func (f *failingImportRepo) HashesByKeys(context.Context, int64, []string) (map[string]string, error) {
+	return nil, nil
+}
+
+func TestImport_DBFailureStopsPipeline(t *testing.T) {
+	repo := &failingImportRepo{}
+	svc := NewImportService(repo,
+		listAccounts{{ID: 1, UserID: owner, Name: "Card"}},
+		listCategories{{ID: 1, UserID: owner, Name: "Food", Kind: model.CategoryKindExpense}},
+		10, 4)
+	rows := make([]string, 5000)
+	for i := range rows {
+		rows[i] = "2026-12-20,Card,Food,1,x"
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := svc.Import(ctx, owner, "imp-1", csvFile(rows...))
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		require.LessOrEqual(t, repo.calls.Load(), int32(4))
+	case <-time.After(2 * time.Second):
+		t.Fatal("import hangs after DB failure")
+	}
 }
 
 type listAccounts []model.Account

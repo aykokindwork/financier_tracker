@@ -1,10 +1,13 @@
 package http
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -213,4 +216,35 @@ func TestHealthz(t *testing.T) {
 		Auth: fakeAuth{},
 	})
 	require.Equal(t, http.StatusServiceUnavailable, do(down, http.MethodGet, "/healthz", "", "").Code)
+}
+
+type stubImport struct{ called bool }
+
+func (s *stubImport) Import(context.Context, int64, string, io.Reader) (model.ImportResult, error) {
+	s.called = true
+	return model.ImportResult{}, nil
+}
+
+func TestImport_FileTooLarge(t *testing.T) {
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, err := w.CreateFormFile("file", "big.csv")
+	require.NoError(t, err)
+	_, err = part.Write(bytes.Repeat([]byte("x"), 2048))
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+
+	svc := &stubImport{}
+	r := httpx.NewEngine()
+	Register(r, Handler{DB: okPinger{}, Auth: fakeAuth{}, Import: svc, ImportMaxBytes: 1024})
+
+	req := httptest.NewRequest(http.MethodPost, "/transactions/import", &body)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer good")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	require.Equal(t, "file_too_large", errCode(t, rec))
+	require.False(t, svc.called)
 }

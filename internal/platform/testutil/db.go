@@ -47,5 +47,5 @@ func OpenTestDB(t *testing.T) (*gorm.DB, *sql.DB) {
 
 func migrationsDir() string {
 	_, file, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(file), "..", "..", "migrations")
+	return filepath.Join(filepath.Dir(file), "..", "..", "..", "migrations")
 }

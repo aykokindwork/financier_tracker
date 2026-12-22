@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -12,7 +13,10 @@ import (
 	"github.com/go-playground/validator/v10"
 )
 
-const userIDKey = "userID"
+const (
+	userIDKey                 = "userID"
+	statusClientClosedRequest = 499
+)
 
 type TokenParser interface {
 	ParseToken(token string) (int64, error)
@@ -64,9 +68,23 @@ func ErrorHandler() gin.HandlerFunc {
 				return
 			}
 		}
+
+		if abortIfClientGone(c, err) {
+			return
+		}
+
 		slog.Error("internal error", "err", err, "method", c.Request.Method, "path", c.FullPath())
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "internal", "message": "internal error"}})
 	}
+}
+
+func abortIfClientGone(c *gin.Context, err error) bool {
+	if !errors.Is(c.Request.Context().Err(), context.Canceled) || !errors.Is(err, context.Canceled) {
+		return false
+	}
+	slog.Debug("client canceled request", "path", c.FullPath())
+	c.AbortWithStatus(statusClientClosedRequest)
+	return true
 }
 
 func Invalid(c *gin.Context, err error) {
