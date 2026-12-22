@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
 	"gorm.io/gorm"
@@ -61,4 +62,72 @@ func (r *TransactionRepository) List(ctx context.Context, userID int64, f model.
 	var out []model.Transaction
 	err := q.Order("occurred_at DESC, id DESC").Limit(f.Limit).Offset(f.Offset).Find(&out).Error
 	return out, err
+}
+
+// CreateBatch вставляет пачку одним запросом. Строки, чей (user_id, idempotency_key) уже есть,
+// пропускаются. Возвращает число вставленных и индексы (во входном срезе) пропущенных.
+func (r *TransactionRepository) CreateBatch(ctx context.Context, txs []model.Transaction) (int, []int, error) {
+	if len(txs) == 0 {
+		return 0, nil, nil
+	}
+
+	var sb strings.Builder
+	sb.WriteString("INSERT INTO transactions " +
+		"(user_id, account_id, category_id, kind, amount, occurred_at, description, idempotency_key, request_hash) VALUES ")
+	args := make([]any, 0, len(txs)*9)
+	for i, t := range txs {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		sb.WriteString("(?,?,?,?,?,?,?,?,?)")
+		args = append(args, t.UserID, t.AccountID, t.CategoryID, t.Kind, t.Amount,
+			t.OccurredAt, t.Description, *t.IdempotencyKey, *t.RequestHash)
+	}
+	sb.WriteString(" ON CONFLICT (user_id, idempotency_key) DO NOTHING RETURNING idempotency_key")
+
+	rows, err := r.db.WithContext(ctx).Raw(sb.String(), args...).Rows()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+
+	inserted := make(map[string]struct{}, len(txs))
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return 0, nil, err
+		}
+		inserted[key] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, nil, err
+	}
+
+	var skipped []int
+	for i, t := range txs {
+		if _, ok := inserted[*t.IdempotencyKey]; !ok {
+			skipped = append(skipped, i)
+		}
+	}
+	return len(inserted), skipped, nil
+}
+
+// HashesByKeys возвращает request_hash уже сохранённых строк по их ключам.
+func (r *TransactionRepository) HashesByKeys(ctx context.Context, userID int64, keys []string) (map[string]string, error) {
+	var found []struct {
+		IdempotencyKey string
+		RequestHash    string
+	}
+	err := r.db.WithContext(ctx).Model(&model.Transaction{}).
+		Select("idempotency_key, request_hash").
+		Where("user_id = ? AND idempotency_key IN ?", userID, keys).
+		Scan(&found).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(found))
+	for _, f := range found {
+		out[f.IdempotencyKey] = f.RequestHash
+	}
+	return out, nil
 }

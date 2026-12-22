@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aykokindwork/financier_tracker/internal/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"

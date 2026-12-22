@@ -3,14 +3,16 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 )
 
 type Config struct {
-	HTTPAddr  string
-	DBDSN     string
-	JWTSecret string
-	TokenTTL  time.Duration
+	HTTPAddr       string
+	DBDSN          string
+	JWTSecret      string
+	TokenTTL       time.Duration
+	ImportMaxBytes int64
 }
 
 func Load() (Config, error) {
@@ -25,6 +27,15 @@ func Load() (Config, error) {
 	}
 	if len(cfg.JWTSecret) < 16 {
 		return Config{}, fmt.Errorf("JWT_SECRET is required (min 16 chars)")
+	}
+
+	cfg.ImportMaxBytes = 20 << 20
+	if v := os.Getenv("IMPORT_MAX_BYTES"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n <= 0 {
+			return Config{}, fmt.Errorf("IMPORT_MAX_BYTES must be a positive integer")
+		}
+		cfg.ImportMaxBytes = n
 	}
 
 	return cfg, nil

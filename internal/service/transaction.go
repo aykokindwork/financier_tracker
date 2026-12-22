@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
 )
 
 const (
@@ -43,12 +43,9 @@ func NewTransactionService(repo TransactionRepo, accounts AccountReader, categor
 }
 
 func (s *TransactionService) Create(ctx context.Context, userID int64, key string, t model.Transaction) (model.Transaction, bool, error) {
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return model.Transaction{}, false, apperr.ErrIdempotencyKeyRequired
-	}
-	if len(key) > maxKeyLen {
-		return model.Transaction{}, false, apperr.ErrIdempotencyKeyInvalid
+	key, err := normalizeKey(key)
+	if err != nil {
+		return model.Transaction{}, false, err
 	}
 
 	if t.Amount <= 0 {
@@ -128,4 +125,15 @@ func requestHash(t model.Transaction) string {
 	}{t.AccountID, t.CategoryID, t.Amount, occurred, t.Description})
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:])
+}
+
+func normalizeKey(key string) (string, error) {
+	key = strings.TrimSpace(key)
+	switch {
+	case key == "":
+		return "", apperr.ErrIdempotencyKeyRequired
+	case len(key) > maxKeyLen:
+		return "", apperr.ErrIdempotencyKeyInvalid
+	}
+	return key, nil
 }

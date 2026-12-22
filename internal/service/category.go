@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/aykokindwork/financier_tracker/internal/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
 )
 
 type CategoryRepo interface {

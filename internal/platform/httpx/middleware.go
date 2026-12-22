@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aykokindwork/financier_tracker/internal/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
@@ -41,11 +41,12 @@ func UserID(c *gin.Context) int64 { return c.GetInt64(userIDKey) }
 
 // errors
 var statusByKind = map[apperr.Kind]int{
-	apperr.KindInvalid:      http.StatusBadRequest,
-	apperr.KindUnauthorized: http.StatusUnauthorized,
-	apperr.KindForbidden:    http.StatusForbidden,
-	apperr.KindNotFound:     http.StatusNotFound,
-	apperr.KindConflict:     http.StatusConflict,
+	apperr.KindInvalid:         http.StatusBadRequest,
+	apperr.KindUnauthorized:    http.StatusUnauthorized,
+	apperr.KindForbidden:       http.StatusForbidden,
+	apperr.KindNotFound:        http.StatusNotFound,
+	apperr.KindConflict:        http.StatusConflict,
+	apperr.KindPayloadTooLarge: http.StatusRequestEntityTooLarge,
 }
 
 func ErrorHandler() gin.HandlerFunc {
