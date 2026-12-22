@@ -51,3 +51,5 @@ test-integration: test-db
 # повторы для поиска редких гонок
 test-stress: test-db
 	TEST_DB_DSN="$(TEST_DB_DSN)" go test -tags=integration -p 1 ./internal/delivery/http -race -count=20 -run Concurrent
+
+check-all: vet test test-integration
