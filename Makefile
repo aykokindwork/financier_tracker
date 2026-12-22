@@ -22,6 +22,13 @@ migrate-status:
 
 vet:
 	go vet ./...
+	go vet -tags=integration ./...
+
+check-all: check test-integration test-stress
+
+gen-csv:
+	@{ echo "occurred_at,account,category,amount,description"; \
+	seq 1 100000 | sed 's/.*/2026-12-20,Card,Food,12.50,row &/'; } > testdata/big.csv
 
 test:
 	go test ./... -race -count=1
