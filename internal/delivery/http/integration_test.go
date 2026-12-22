@@ -20,9 +20,9 @@ import (
 	delivery "github.com/aykokindwork/financier_tracker/internal/delivery/http"
 	"github.com/aykokindwork/financier_tracker/internal/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
+	"github.com/aykokindwork/financier_tracker/internal/platform/testutil"
 	"github.com/aykokindwork/financier_tracker/internal/repository"
 	"github.com/aykokindwork/financier_tracker/internal/service"
-	"github.com/aykokindwork/financier_tracker/internal/testutil"
 )
 
 type env struct {
@@ -59,15 +59,19 @@ func newEnv(t *testing.T) *env {
 
 	accountRepo := repository.NewAccountRepository(gdb)
 	categoryRepo := repository.NewCategoryRepository(gdb)
+	txRepo := repository.NewTransactionRepository(gdb)
 
 	engine := httpx.NewEngine()
 	delivery.Register(engine, delivery.Handler{
-		DB:           sqlDB,
-		Auth:         service.NewAuthService(repository.NewUserRepository(gdb), "integration-test-secret", time.Hour),
-		Accounts:     service.NewAccountService(accountRepo),
-		Categories:   service.NewCategoryService(categoryRepo),
-		Transactions: service.NewTransactionService(repository.NewTransactionRepository(gdb), accountRepo, categoryRepo),
+		DB:             sqlDB,
+		Auth:           service.NewAuthService(repository.NewUserRepository(gdb), "integration-test-secret", time.Hour),
+		Accounts:       service.NewAccountService(accountRepo),
+		Categories:     service.NewCategoryService(categoryRepo),
+		Transactions:   service.NewTransactionService(txRepo, accountRepo, categoryRepo),
+		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 50, 4),
+		ImportMaxBytes: 1 << 20,
 	})
+
 	srv := httptest.NewServer(engine)
 	t.Cleanup(srv.Close)
 	return &env{srv: srv, db: gdb}

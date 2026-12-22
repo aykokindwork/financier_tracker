@@ -3,7 +3,7 @@ package repository
 import (
 	"errors"
 
-	"github.com/aykokindwork/financier_tracker/internal/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )

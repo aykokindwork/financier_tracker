@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"

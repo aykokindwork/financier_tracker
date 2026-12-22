@@ -1,0 +1,5 @@
+occurred_at,account,category,amount,description
+2026-12-20,Card,Food,12.50,milk
+2026-12-20T10:30:00Z,Card,Salary,1000.00,december salary
+2026-12-21,Card,Food,abc,broken amount
+2026-12-21,Card,Food,3.5,bread

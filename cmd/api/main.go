@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/config"
 	delivery "github.com/aykokindwork/financier_tracker/internal/delivery/http"
+	"github.com/aykokindwork/financier_tracker/internal/platform/config"
 	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/postgres"
 	"github.com/aykokindwork/financier_tracker/internal/repository"
@@ -48,11 +48,13 @@ func run() error {
 	txRepo := repository.NewTransactionRepository(gdb)
 
 	delivery.Register(engine, delivery.Handler{
-		DB:           sqlDB,
-		Auth:         authSvc,
-		Accounts:     service.NewAccountService(accountRepo),
-		Categories:   service.NewCategoryService(categoryRepo),
-		Transactions: service.NewTransactionService(txRepo, accountRepo, categoryRepo),
+		DB:             sqlDB,
+		Auth:           authSvc,
+		Accounts:       service.NewAccountService(accountRepo),
+		Categories:     service.NewCategoryService(categoryRepo),
+		Transactions:   service.NewTransactionService(txRepo, accountRepo, categoryRepo),
+		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 500, cfg.ImportWorkers),
+		ImportMaxBytes: cfg.ImportMaxBytes,
 	})
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

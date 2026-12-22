@@ -14,11 +14,13 @@ type Pinger interface {
 }
 
 type Handler struct {
-	DB           Pinger
-	Auth         AuthService
-	Accounts     AccountService
-	Categories   CategoryService
-	Transactions TransactionService
+	DB             Pinger
+	Auth           AuthService
+	Accounts       AccountService
+	Categories     CategoryService
+	Transactions   TransactionService
+	Import         ImportService
+	ImportMaxBytes int64
 }
 
 func Register(r *gin.Engine, h Handler) {
@@ -43,6 +45,12 @@ func Register(r *gin.Engine, h Handler) {
 	api.POST("/transactions", tx.Create)
 	api.GET("/transactions", tx.List)
 	api.GET("/transactions/:id", tx.Get)
+
+	imp := &ImportHandler{
+		svc:      h.Import,
+		maxBytes: h.ImportMaxBytes,
+	}
+	api.POST("/transactions/import", imp.Import)
 }
 
 func healthz(db Pinger) gin.HandlerFunc {

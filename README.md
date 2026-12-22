@@ -31,5 +31,31 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
   хеш тела запроса отличает повтор от «того же ключа с другими данными» (409).
   Проверено тестом на 10 одновременных запросов.
 
+## Импорт CSV
+`POST /transactions/import`, multipart-поле `file`, заголовки `Authorization` и `Idempotency-Key`.
+
+Колонки: `occurred_at,account,category,amount,description`
+- дата `YYYY-MM-DD` или RFC3339;
+- счёт и категория по имени, должны существовать;
+- сумма положительная, до 2 знаков после точки;
+- описание до 500 символов.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: imp-1" \
+  -F file=@testdata/import_sample.csv localhost:8080/transactions/import
+```
+
+Ответ 200: `total_rows`, `imported`, `duplicates`, `failed`, `errors` (до 100).
+Плохие строки не останавливают импорт. Лимит запроса 20 МБ (`IMPORT_MAX_BYTES`), иначе 413.
+
+## Повтор после сбоя
+Импорт не атомарен: при ошибке или отмене вставленные пачки остаются.
+Повтори тот же файл с тем же ключом, дублей не будет.
+
+Ограничение: строка опознаётся по ключу и номеру строки. Если вставить или
+удалить строку и загрузить с тем же ключом, сдвинутые строки дадут
+`idempotency_key_reused`. Для изменённого файла нужен новый ключ, но тогда
+уже загруженные строки вставятся повторно.
+
 ## Дальше
-Импорт CSV, отчёты и индексы, outbox + Kafka, аудит-лог, observability (см. план).
+отчёты и индексы, outbox + Kafka, аудит-лог, observability (см. план).

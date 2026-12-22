@@ -3,7 +3,7 @@ package schema
 import (
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
 )
 
 type CreateTransactionRequest struct {
