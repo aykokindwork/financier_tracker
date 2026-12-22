@@ -53,7 +53,7 @@ func run() error {
 		Accounts:       service.NewAccountService(accountRepo),
 		Categories:     service.NewCategoryService(categoryRepo),
 		Transactions:   service.NewTransactionService(txRepo, accountRepo, categoryRepo),
-		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 500),
+		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 500, cfg.ImportWorkers),
 		ImportMaxBytes: cfg.ImportMaxBytes,
 	})
 	srv := &http.Server{

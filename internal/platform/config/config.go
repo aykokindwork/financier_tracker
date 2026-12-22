@@ -13,6 +13,7 @@ type Config struct {
 	JWTSecret      string
 	TokenTTL       time.Duration
 	ImportMaxBytes int64
+	ImportWorkers  int
 }
 
 func Load() (Config, error) {
@@ -36,6 +37,15 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("IMPORT_MAX_BYTES must be a positive integer")
 		}
 		cfg.ImportMaxBytes = n
+	}
+
+	cfg.ImportWorkers = 4
+	if v := os.Getenv("IMPORT_WORKERS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 16 {
+			return Config{}, fmt.Errorf("IMPORT_WORKERS must be an integer from 1 to 16")
+		}
+		cfg.ImportWorkers = n
 	}
 
 	return cfg, nil

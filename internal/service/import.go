@@ -6,7 +6,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"sort"
 	"strconv"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
@@ -15,6 +18,7 @@ import (
 
 const (
 	defaultImportBatchSize = 500
+	defaultImportWorkers   = 4
 	maxReportedErrors      = 100
 )
 
@@ -36,37 +40,48 @@ type ImportService struct {
 	accounts   AccountLister
 	categories CategoryLister
 	batchSize  int
+	workers    int
 }
 
-func NewImportService(repo ImportTxRepo, accounts AccountLister, categories CategoryLister, batchSize int) *ImportService {
+func NewImportService(
+	repo ImportTxRepo,
+	accounts AccountLister,
+	categories CategoryLister,
+	batchSize,
+	workers int,
+) *ImportService {
 	if batchSize <= 0 {
 		batchSize = defaultImportBatchSize
 	}
-	return &ImportService{repo: repo, accounts: accounts, categories: categories, batchSize: batchSize}
+
+	if workers <= 0 {
+		workers = defaultImportWorkers
+	}
+
+	return &ImportService{
+		repo:       repo,
+		accounts:   accounts,
+		categories: categories,
+		batchSize:  batchSize,
+		workers:    workers,
+	}
 }
 
-// Import читает CSV потоком и сохраняет строки пачками. Пока всё в одной горутине.
+// importJob это пачка строк для вставки; lines[i] номер строки файла для txs[i].
+type importJob struct {
+	txs   []model.Transaction
+	lines []int
+}
+
 func (s *ImportService) Import(ctx context.Context, userID int64, key string, src io.Reader) (model.ImportResult, error) {
 	key, err := normalizeKey(key)
 	if err != nil {
 		return model.ImportResult{}, err
 	}
 
-	accounts, err := s.accounts.ListByUserID(ctx, userID)
+	accountByName, categoryByName, err := s.loadNames(ctx, userID)
 	if err != nil {
 		return model.ImportResult{}, err
-	}
-	categories, err := s.categories.ListByUserID(ctx, userID)
-	if err != nil {
-		return model.ImportResult{}, err
-	}
-	accountByName := make(map[string]model.Account, len(accounts))
-	for _, a := range accounts {
-		accountByName[a.Name] = a
-	}
-	categoryByName := make(map[string]model.Category, len(categories))
-	for _, c := range categories {
-		categoryByName[c.Name] = c
 	}
 
 	rd, err := csvfile.NewReader(src)
@@ -77,46 +92,107 @@ func (s *ImportService) Import(ctx context.Context, userID int64, key string, sr
 	sum := sha256.Sum256([]byte(key))
 	keyPrefix := "import:" + hex.EncodeToString(sum[:16]) + "#"
 
-	res := model.ImportResult{Errors: []model.ImportRowError{}}
-	batch := make([]model.Transaction, 0, s.batchSize)
-	lines := make([]int, 0, s.batchSize) // номер строки файла для каждой строки пачки
+	g, gctx := errgroup.WithContext(ctx)
+	jobs := make(chan importJob, s.workers) // небольшая очередь: читатель не убегает далеко вперёд
 
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		inserted, skipped, err := s.repo.CreateBatch(ctx, batch)
-		if err != nil {
-			return err
-		}
-		res.Imported += inserted
+	// Читатель единственный отправитель в jobs, поэтому он же закрывает канал.
+	var parsed model.ImportResult
+	g.Go(func() error {
+		defer close(jobs)
+		return s.readAndBatch(
+			gctx,
+			userID,
+			keyPrefix,
+			rd,
+			accountByName,
+			categoryByName,
+			&parsed,
+			jobs,
+		)
+	})
 
-		if len(skipped) > 0 {
-			keys := make([]string, len(skipped))
-			for i, idx := range skipped {
-				keys[i] = *batch[idx].IdempotencyKey
-			}
-			hashes, err := s.repo.HashesByKeys(ctx, userID, keys)
-			if err != nil {
-				return err
-			}
-			for _, idx := range skipped {
-				t := batch[idx]
-				if hashes[*t.IdempotencyKey] == *t.RequestHash {
-					res.Duplicates++
-				} else {
-					addRowError(&res, lines[idx], apperr.ErrIdempotencyKeyReused)
+	// У каждого воркера свой результат, общих изменяемых переменных нет.
+	results := make([]model.ImportResult, s.workers)
+	for w := 0; w < s.workers; w++ {
+		w := w
+		g.Go(func() error {
+			for job := range jobs { // цикл заканчивается, когда канал закрыт и опустошён
+				if err := gctx.Err(); err != nil {
+					return err
+				}
+				if err := s.insertBatch(gctx, userID, job, &results[w]); err != nil {
+					return err
 				}
 			}
+			return nil
+		})
+	}
+
+	if err := g.Wait(); err != nil {
+		return model.ImportResult{}, err
+	}
+
+	return mergeResults(append(results, parsed)...), nil
+}
+
+func (s *ImportService) loadNames(ctx context.Context, userID int64) (map[string]model.Account, map[string]model.Category, error) {
+	accounts, err := s.accounts.ListByUserID(ctx, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	categories, err := s.categories.ListByUserID(ctx, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	accountByName := make(map[string]model.Account, len(accounts))
+	for _, a := range accounts {
+		accountByName[a.Name] = a
+	}
+
+	categoryByName := make(map[string]model.Category, len(categories))
+	for _, c := range categories {
+		categoryByName[c.Name] = c
+	}
+	return accountByName, categoryByName, nil
+}
+
+// readAndBatch читает файл, отсеивает плохие строки и отправляет пачки в jobs.
+func (s *ImportService) readAndBatch(
+	ctx context.Context,
+	userID int64,
+	keyPrefix string,
+	rd *csvfile.Reader,
+	accounts map[string]model.Account,
+	categories map[string]model.Category,
+	res *model.ImportResult,
+	jobs chan<- importJob,
+) error {
+	newJob := func() importJob {
+		return importJob{
+			txs: make([]model.Transaction, 0, s.batchSize), lines: make([]int, 0, s.batchSize)}
+	}
+	batch := newJob()
+
+	// После отправки пачка принадлежит воркеру, читатель создаёт новую и старую не трогает.
+	send := func() error {
+		if len(batch.txs) == 0 {
+			return nil
 		}
-		batch = make([]model.Transaction, 0, s.batchSize)
-		lines = make([]int, 0, s.batchSize)
-		return nil
+
+		select {
+		case jobs <- batch:
+			batch = newJob()
+			return nil
+		case <-ctx.Done(): // воркеры упали или клиент ушёл: не зависаем на отправке
+			return ctx.Err()
+		}
 	}
 
 	for {
-		if err := ctx.Err(); err != nil { // клиент ушёл: останавливаемся
-			return model.ImportResult{}, err
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 
 		row, line, err := rd.Next()
@@ -124,22 +200,24 @@ func (s *ImportService) Import(ctx context.Context, userID int64, key string, sr
 			break
 		}
 		res.TotalRows++
+
 		if err != nil {
 			if !isRowError(err) {
-				return model.ImportResult{}, err
+				return err
 			}
-			addRowError(&res, line, err)
+			addRowError(res, line, err)
 			continue
 		}
 
-		account, ok := accountByName[row.Account]
+		account, ok := accounts[row.Account]
 		if !ok {
-			addRowError(&res, line, apperr.ErrRowUnknownAccount)
+			addRowError(res, line, apperr.ErrRowUnknownAccount)
 			continue
 		}
-		category, ok := categoryByName[row.Category]
+
+		category, ok := categories[row.Category]
 		if !ok {
-			addRowError(&res, line, apperr.ErrRowUnknownCategory)
+			addRowError(res, line, apperr.ErrRowUnknownCategory)
 			continue
 		}
 
@@ -152,24 +230,85 @@ func (s *ImportService) Import(ctx context.Context, userID int64, key string, sr
 			OccurredAt:  row.OccurredAt,
 			Description: row.Description,
 		}
+
 		rowKey := keyPrefix + strconv.Itoa(line)
 		hash := requestHash(tx)
 		tx.IdempotencyKey = &rowKey
 		tx.RequestHash = &hash
 
-		batch = append(batch, tx)
-		lines = append(lines, line)
-		if len(batch) >= s.batchSize {
-			if err := flush(); err != nil {
-				return model.ImportResult{}, err
+		batch.txs = append(batch.txs, tx)
+		batch.lines = append(batch.lines, line)
+		if len(batch.txs) >= s.batchSize {
+			if err := send(); err != nil {
+				return err
 			}
 		}
 	}
+	return send()
+}
 
-	if err := flush(); err != nil {
-		return model.ImportResult{}, err
+// insertBatch вставляет пачку и записывает результат в res (он принадлежит только этому воркеру).
+func (s *ImportService) insertBatch(
+	ctx context.Context,
+	userID int64,
+	job importJob,
+	res *model.ImportResult,
+) error {
+	inserted, skipped, err := s.repo.CreateBatch(ctx, job.txs)
+	if err != nil {
+		return err
 	}
-	return res, nil
+
+	res.Imported += inserted
+	if len(skipped) == 0 {
+		return nil
+	}
+
+	keys := make([]string, len(skipped))
+	for i, idx := range skipped {
+		keys[i] = *job.txs[idx].IdempotencyKey
+	}
+
+	hashes, err := s.repo.HashesByKeys(ctx, userID, keys)
+	if err != nil {
+		return err
+	}
+
+	for _, idx := range skipped {
+		t := job.txs[idx]
+		if hashes[*t.IdempotencyKey] == *t.RequestHash {
+			res.Duplicates++
+		} else {
+			addRowError(res, job.lines[idx], apperr.ErrIdempotencyKeyReused)
+		}
+	}
+	return nil
+}
+
+// mergeResults складывает частичные результаты. Failed точный; в списке до 100 ошибок по возрастанию строки.
+// Ошибки читателя (разбор, имена) всегда точны. Ошибки воркеров (конфликт ключа) попадают в список,
+// пока их не больше 100 на воркера.
+func mergeResults(parts ...model.ImportResult) model.ImportResult {
+	out := model.ImportResult{
+		Errors: []model.ImportRowError{},
+	}
+
+	for _, p := range parts {
+		out.TotalRows += p.TotalRows
+		out.Imported += p.Imported
+		out.Duplicates += p.Duplicates
+		out.Failed += p.Failed
+		out.Errors = append(out.Errors, p.Errors...)
+	}
+
+	sort.Slice(out.Errors, func(i, j int) bool {
+		return out.Errors[i].Line < out.Errors[j].Line
+	})
+
+	if len(out.Errors) > maxReportedErrors {
+		out.Errors = out.Errors[:maxReportedErrors]
+	}
+	return out
 }
 
 func isRowError(err error) bool {
@@ -187,7 +326,15 @@ func addRowError(res *model.ImportResult, line int, err error) {
 func newRowError(line int, err error) model.ImportRowError {
 	var ae *apperr.Error
 	if errors.As(err, &ae) {
-		return model.ImportRowError{Line: line, Code: ae.Code, Message: ae.Message}
+		return model.ImportRowError{
+			Line:    line,
+			Code:    ae.Code,
+			Message: ae.Message,
+		}
 	}
-	return model.ImportRowError{Line: line, Code: "internal", Message: "unexpected error"}
+	return model.ImportRowError{
+		Line:    line,
+		Code:    "internal",
+		Message: "unexpected error",
+	}
 }

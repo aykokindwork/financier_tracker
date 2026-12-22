@@ -125,6 +125,7 @@ func (r *TransactionRepository) HashesByKeys(ctx context.Context, userID int64, 
 	if err != nil {
 		return nil, err
 	}
+
 	out := make(map[string]string, len(found))
 	for _, f := range found {
 		out[f.IdempotencyKey] = f.RequestHash

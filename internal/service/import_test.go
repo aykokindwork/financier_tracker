@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -13,11 +14,14 @@ import (
 )
 
 type fakeImportRepo struct {
+	mu       sync.Mutex
 	existing map[string]string // ключ -> хеш уже «сохранённых» строк
 	batches  [][]model.Transaction
 }
 
 func (f *fakeImportRepo) CreateBatch(_ context.Context, txs []model.Transaction) (int, []int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.batches = append(f.batches, txs)
 	inserted := 0
 	var skipped []int
@@ -33,6 +37,8 @@ func (f *fakeImportRepo) CreateBatch(_ context.Context, txs []model.Transaction)
 }
 
 func (f *fakeImportRepo) HashesByKeys(_ context.Context, _ int64, keys []string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	out := map[string]string{}
 	for _, k := range keys {
 		if h, ok := f.existing[k]; ok {
@@ -50,7 +56,7 @@ type listCategories []model.Category
 
 func (l listCategories) ListByUserID(context.Context, int64) ([]model.Category, error) { return l, nil }
 
-func newImportService(batchSize int) (*ImportService, *fakeImportRepo) {
+func newImportService(batchSize, workers int) (*ImportService, *fakeImportRepo) {
 	repo := &fakeImportRepo{existing: map[string]string{}}
 	svc := NewImportService(repo,
 		listAccounts{{ID: 1, UserID: owner, Name: "Card"}},
@@ -58,7 +64,7 @@ func newImportService(batchSize int) (*ImportService, *fakeImportRepo) {
 			{ID: 1, UserID: owner, Name: "Food", Kind: model.CategoryKindExpense},
 			{ID: 2, UserID: owner, Name: "Salary", Kind: model.CategoryKindIncome},
 		},
-		batchSize)
+		batchSize, workers)
 	return svc, repo
 }
 
@@ -67,7 +73,7 @@ func csvFile(rows ...string) *strings.Reader {
 }
 
 func TestImport_GoodAndBadRows(t *testing.T) {
-	svc, repo := newImportService(500)
+	svc, repo := newImportService(500, 1)
 
 	res, err := svc.Import(ctx, owner, "imp-1", csvFile(
 		"2026-12-20,Card,Food,12.50,milk",    // строка 2: ок
@@ -97,7 +103,7 @@ func TestImport_GoodAndBadRows(t *testing.T) {
 }
 
 func TestImport_ReuploadWithSameKeyGivesDuplicates(t *testing.T) {
-	svc, repo := newImportService(500)
+	svc, repo := newImportService(500, 1)
 	rows := []string{"2026-12-20,Card,Food,12.50,milk", "2026-12-20,Card,Food,1,bread"}
 
 	_, err := svc.Import(ctx, owner, "imp-1", csvFile(rows...))
@@ -112,7 +118,7 @@ func TestImport_ReuploadWithSameKeyGivesDuplicates(t *testing.T) {
 }
 
 func TestImport_SameKeyDifferentContentIsRowError(t *testing.T) {
-	svc, _ := newImportService(500)
+	svc, _ := newImportService(500, 1)
 	_, err := svc.Import(ctx, owner, "imp-1", csvFile(
 		"2026-12-20,Card,Food,12.50,milk",
 		"2026-12-20,Card,Food,1,bread"))
@@ -130,7 +136,7 @@ func TestImport_SameKeyDifferentContentIsRowError(t *testing.T) {
 }
 
 func TestImport_DifferentKeysAreIndependentImports(t *testing.T) {
-	svc, repo := newImportService(500)
+	svc, repo := newImportService(500, 1)
 	rows := []string{"2026-12-20,Card,Food,12.50,milk"}
 
 	_, err := svc.Import(ctx, owner, "imp-1", csvFile(rows...))
@@ -143,7 +149,7 @@ func TestImport_DifferentKeysAreIndependentImports(t *testing.T) {
 }
 
 func TestImport_SplitsIntoBatches(t *testing.T) {
-	svc, repo := newImportService(2)
+	svc, repo := newImportService(2, 1)
 	rows := make([]string, 5)
 	for i := range rows {
 		rows[i] = fmt.Sprintf("2026-12-20,Card,Food,%d,row", i+1)
@@ -160,7 +166,7 @@ func TestImport_SplitsIntoBatches(t *testing.T) {
 }
 
 func TestImport_ReportedErrorsAreCappedButAllCounted(t *testing.T) {
-	svc, _ := newImportService(500)
+	svc, _ := newImportService(500, 1)
 	rows := make([]string, 150)
 	for i := range rows {
 		rows[i] = "2026-12-20,Card,Food,abc,x"
@@ -176,7 +182,7 @@ func TestImport_ReportedErrorsAreCappedButAllCounted(t *testing.T) {
 }
 
 func TestImport_FileLevelErrors(t *testing.T) {
-	svc, repo := newImportService(500)
+	svc, repo := newImportService(500, 1)
 
 	_, err := svc.Import(ctx, owner, "  ", csvFile("2026-12-20,Card,Food,1,x"))
 	require.ErrorIs(t, err, apperr.ErrIdempotencyKeyRequired)
@@ -188,7 +194,7 @@ func TestImport_FileLevelErrors(t *testing.T) {
 }
 
 func TestImport_StopsWhenContextIsCancelled(t *testing.T) {
-	svc, repo := newImportService(500)
+	svc, repo := newImportService(500, 1)
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
 
@@ -209,4 +215,49 @@ func TestNewRowError(t *testing.T) {
 	unknown := newRowError(1, fmt.Errorf("boom"))
 	require.Equal(t, "internal", unknown.Code)
 	require.NotContains(t, unknown.Message, "boom", "внутренний текст не утекает в отчёт")
+}
+
+func TestImport_ParallelMatchesSequential(t *testing.T) {
+	rows := make([]string, 5000)
+	for i := range rows {
+		switch {
+		case i%7 == 0:
+			rows[i] = "2026-12-20,Card,Food,abc,bad amount"
+		case i%11 == 0:
+			rows[i] = "2026-12-20,Card,Taxi,5,unknown category"
+		default:
+			rows[i] = fmt.Sprintf("2026-12-20,Card,Food,%d,row %d", i%500+1, i)
+		}
+	}
+	seqSvc, _ := newImportService(100, 1)
+	parSvc, parRepo := newImportService(100, 8)
+
+	seq, err := seqSvc.Import(ctx, owner, "imp-1", csvFile(rows...))
+	require.NoError(t, err)
+	par, err := parSvc.Import(ctx, owner, "imp-1", csvFile(rows...))
+	require.NoError(t, err)
+
+	require.Equal(t, seq, par, "параллельный результат совпадает с последовательным")
+	require.Equal(t, seq.Imported, len(parRepo.existing))
+	require.Greater(t, seq.Failed, maxReportedErrors, "ошибок больше лимита отчёта")
+	require.Len(t, par.Errors, maxReportedErrors)
+}
+
+func TestImport_ParallelRerunGivesAllDuplicates(t *testing.T) {
+	svc, repo := newImportService(50, 8)
+	rows := make([]string, 1000)
+	for i := range rows {
+		rows[i] = fmt.Sprintf("2026-12-20,Card,Food,%d,row %d", i+1, i)
+	}
+
+	first, err := svc.Import(ctx, owner, "imp-1", csvFile(rows...))
+	require.NoError(t, err)
+	second, err := svc.Import(ctx, owner, "imp-1", csvFile(rows...))
+	require.NoError(t, err)
+
+	require.Equal(t, 1000, first.Imported)
+	require.Equal(t, 0, second.Imported)
+	require.Equal(t, 1000, second.Duplicates)
+	require.Equal(t, 0, second.Failed)
+	require.Len(t, repo.existing, 1000)
 }
