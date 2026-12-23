@@ -50,15 +50,23 @@ func (r *TransactionRepository) List(ctx context.Context, userID int64, f model.
 	if f.AccountID != nil {
 		q = q.Where("account_id = ?", *f.AccountID)
 	}
+
 	if f.CategoryID != nil {
 		q = q.Where("category_id = ?", *f.CategoryID)
 	}
+
 	if f.From != nil {
 		q = q.Where("occurred_at >= ?", *f.From)
 	}
+
 	if f.To != nil {
 		q = q.Where("occurred_at <= ?", *f.To)
 	}
+
+	if f.After != nil {
+		q = q.Where("(occurred_at, id) < (?, ?)", f.After.OccurredAt, f.After.ID)
+	}
+
 	var out []model.Transaction
 	err := q.Order("occurred_at DESC, id DESC").Limit(f.Limit).Offset(f.Offset).Find(&out).Error
 	return out, err

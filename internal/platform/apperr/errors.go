@@ -62,3 +62,9 @@ var (
 	ErrRowUnknownAccount  = New(KindInvalid, "unknown_account", "account with this name does not exist")
 	ErrRowUnknownCategory = New(KindInvalid, "unknown_category", "category with this name does not exist")
 )
+
+// Pagination errors:
+var (
+	ErrInvalidCursor    = New(KindInvalid, "invalid_cursor", "cursor is invalid")
+	ErrCursorWithOffset = New(KindInvalid, "cursor_with_offset", "use either cursor or offset")
+)

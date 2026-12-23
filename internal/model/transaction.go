@@ -23,4 +23,12 @@ type TransactionFilter struct {
 	To         *time.Time
 	Limit      int
 	Offset     int
+	After      *Cursor
+}
+
+const DefaultPageLimit = 50
+
+type Cursor struct {
+	OccurredAt time.Time
+	ID         int64
 }

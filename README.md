@@ -57,5 +57,15 @@ curl -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: imp-1" \
 `idempotency_key_reused`. Для изменённого файла нужен новый ключ, но тогда
 уже загруженные строки вставятся повторно.
 
+## Список и отчёт
+`GET /transactions?limit=50` возвращает заголовок `X-Next-Cursor`, если страница полная.
+Следующая страница: `?limit=50&cursor=<значение>`. `cursor` и `offset` вместе нельзя.
+
+`GET /reports/categories?from=...&to=...` отдаёт суммы по категориям и валютам,
+даты в RFC3339, обе необязательны.
+
+## Тестовые данные и замеры
+`make seed` (один раз, около 3 млн строк), `make explain`. Цифры: [docs/perf.md](docs/perf.md).
+
 ## Дальше
 отчёты и индексы, outbox + Kafka, аудит-лог, observability (см. план).
