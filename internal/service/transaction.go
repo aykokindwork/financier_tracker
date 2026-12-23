@@ -14,8 +14,7 @@ import (
 )
 
 const (
-	defaultLimit = 50
-	maxLimit     = 200
+	maxPageLimit = 200
 )
 
 type TransactionRepo interface {
@@ -101,11 +100,13 @@ func (s *TransactionService) Get(ctx context.Context, userID, id int64) (model.T
 
 func (s *TransactionService) List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error) {
 	if f.Limit <= 0 {
-		f.Limit = defaultLimit
+		f.Limit = model.DefaultPageLimit
 	}
-	if f.Limit > maxLimit {
-		f.Limit = maxLimit
+
+	if f.Limit > maxPageLimit {
+		f.Limit = maxPageLimit
 	}
+
 	return s.repo.List(ctx, userID, f)
 }
 

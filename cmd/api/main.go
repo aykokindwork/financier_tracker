@@ -55,6 +55,7 @@ func run() error {
 		Transactions:   service.NewTransactionService(txRepo, accountRepo, categoryRepo),
 		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 500, cfg.ImportWorkers),
 		ImportMaxBytes: cfg.ImportMaxBytes,
+		Reports:        service.NewReportService(repository.NewReportRepository(gdb)),
 	})
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

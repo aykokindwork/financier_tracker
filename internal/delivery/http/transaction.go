@@ -78,21 +78,39 @@ func (h *TransactionHandler) List(c *gin.Context) {
 	if !httpx.BindQuery(c, &q) {
 		return
 	}
+
+	limit := q.Limit
+	if limit == 0 {
+		limit = model.DefaultPageLimit
+	}
+
 	list, err := h.svc.List(c.Request.Context(), httpx.UserID(c), model.TransactionFilter{
 		AccountID:  q.AccountID,
 		CategoryID: q.CategoryID,
 		From:       q.From,
 		To:         q.To,
-		Limit:      q.Limit,
+		Limit:      limit,
 		Offset:     q.Offset,
+		After:      q.After,
 	})
+
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
+
 	out := make([]schema.TransactionResponse, 0, len(list))
 	for _, t := range list {
 		out = append(out, toTransactionResponse(t))
 	}
+
+	if len(list) == limit {
+		last := list[len(list)-1]
+		c.Header("X-Next-Cursor", schema.EncodeCursor(model.Cursor{
+			OccurredAt: last.OccurredAt,
+			ID:         last.ID,
+		}))
+	}
+	
 	c.JSON(http.StatusOK, out)
 }

@@ -1,0 +1,91 @@
+docker compose exec -T postgres psql -U finance -d finance < scripts/explain.sql
+=== Q1 seed1: первая страница
+                                                                           QUERY PLAN                                                                            
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.43..6.38 rows=50 width=178) (actual time=0.033..0.412 rows=50 loops=1)
+   Buffers: shared hit=56
+   ->  Index Scan using transactions_user_occurred_idx on transactions  (cost=0.43..120613.91 rows=1013287 width=178) (actual time=0.032..0.407 rows=50 loops=1)
+         Index Cond: (user_id = 5)
+         Buffers: shared hit=56
+ Planning:
+   Buffers: shared hit=171
+ Planning Time: 0.320 ms
+ Execution Time: 0.424 ms
+(9 rows)
+
+=== Q2 seed1: дальняя страница
+                                                                              QUERY PLAN                                                                               
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=107129.14..107135.09 rows=50 width=178) (actual time=342.410..342.425 rows=50 loops=1)
+   Buffers: shared hit=899980 read=4436
+   ->  Index Scan using transactions_user_occurred_idx on transactions  (cost=0.43..120613.91 rows=1013287 width=178) (actual time=0.019..317.820 rows=900050 loops=1)
+         Index Cond: (user_id = 5)
+         Buffers: shared hit=899980 read=4436
+ Planning Time: 0.041 ms
+ JIT:
+   Functions: 4
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 0.131 ms, Inlining 0.000 ms, Optimization 0.219 ms, Emission 2.262 ms, Total 2.611 ms
+ Execution Time: 359.148 ms
+(11 rows)
+
+=== Q3 seed1: отчет за месяц
+                                                                                              QUERY PLAN                                                                                               
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=41856.35..41927.04 rows=28275 width=79) (actual time=22.507..22.509 rows=6 loops=1)
+   Sort Key: a.currency, t.kind, ((sum(t.amount))::bigint) DESC, t.category_id
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=28535 read=3
+   ->  HashAggregate  (cost=39341.68..39765.80 rows=28275 width=79) (actual time=22.388..22.448 rows=6 loops=1)
+         Group Key: t.category_id, c.name, t.kind, a.currency
+         Batches: 1  Memory Usage: 793kB
+         Buffers: shared hit=28526 read=3
+         ->  Hash Join  (cost=54.41..38917.55 rows=28275 width=71) (actual time=0.091..16.142 rows=28387 loops=1)
+               Hash Cond: (t.category_id = c.id)
+               Buffers: shared hit=28526 read=3
+               ->  Hash Join  (cost=28.66..38817.14 rows=28275 width=39) (actual time=0.054..12.965 rows=28387 loops=1)
+                     Hash Cond: (t.account_id = a.id)
+                     Buffers: shared hit=28526 read=2
+                     ->  Index Scan using transactions_user_occurred_idx on transactions t  (cost=0.43..38714.30 rows=28275 width=31) (actual time=0.015..8.898 rows=28387 loops=1)
+                           Index Cond: ((user_id = 5) AND (occurred_at >= '2025-01-01 00:00:00+00'::timestamp with time zone) AND (occurred_at <= '2025-01-31 23:59:59+00'::timestamp with time zone))
+                           Buffers: shared hit=28526 read=1
+                     ->  Hash  (cost=18.10..18.10 rows=810 width=24) (actual time=0.012..0.012 rows=22 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                           Buffers: shared read=1
+                           ->  Seq Scan on accounts a  (cost=0.00..18.10 rows=810 width=24) (actual time=0.004..0.005 rows=22 loops=1)
+                                 Buffers: shared read=1
+               ->  Hash  (cost=17.00..17.00 rows=700 width=40) (actual time=0.023..0.023 rows=43 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 11kB
+                     Buffers: shared read=1
+                     ->  Seq Scan on categories c  (cost=0.00..17.00 rows=700 width=40) (actual time=0.012..0.014 rows=43 loops=1)
+                           Buffers: shared read=1
+ Planning:
+   Buffers: shared hit=149 read=9
+ Planning Time: 0.502 ms
+ Execution Time: 23.196 ms
+(31 rows)
+
+=== Q4 seed2: первая страница
+                                                                          QUERY PLAN                                                                           
+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.43..19.73 rows=50 width=178) (actual time=0.023..0.146 rows=50 loops=1)
+   Buffers: shared hit=1 read=52
+   ->  Index Scan using transactions_user_occurred_idx on transactions  (cost=0.43..84881.63 rows=219893 width=178) (actual time=0.023..0.141 rows=50 loops=1)
+         Index Cond: (user_id = 6)
+         Buffers: shared hit=1 read=52
+ Planning Time: 0.047 ms
+ Execution Time: 0.155 ms
+(7 rows)
+
+=== Q5 seed1: та же дальняя страница через keyset
+                                                                          QUERY PLAN                                                                          
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.43..41.00 rows=50 width=178) (actual time=0.012..0.039 rows=50 loops=1)
+   Buffers: shared hit=52 read=1
+   ->  Index Scan using transactions_user_occurred_idx on transactions  (cost=0.43..79643.60 rows=98150 width=178) (actual time=0.012..0.036 rows=50 loops=1)
+         Index Cond: ((user_id = 5) AND (ROW(occurred_at, id) < ROW('2024-04-19 12:16:36.710191+00'::timestamp with time zone, 738211)))
+         Buffers: shared hit=52 read=1
+ Planning Time: 0.061 ms
+ Execution Time: 0.056 ms
+(7 rows)
+
