@@ -70,6 +70,7 @@ func newEnv(t *testing.T) *env {
 		Transactions:   service.NewTransactionService(txRepo, accountRepo, categoryRepo),
 		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 50, 4),
 		ImportMaxBytes: 1 << 20,
+		Reports:        service.NewReportService(repository.NewReportRepository(gdb)),
 	})
 
 	srv := httptest.NewServer(engine)

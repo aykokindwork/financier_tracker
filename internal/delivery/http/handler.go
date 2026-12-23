@@ -21,6 +21,7 @@ type Handler struct {
 	Transactions   TransactionService
 	Import         ImportService
 	ImportMaxBytes int64
+	Reports        ReportService
 }
 
 func Register(r *gin.Engine, h Handler) {
@@ -51,6 +52,9 @@ func Register(r *gin.Engine, h Handler) {
 		maxBytes: h.ImportMaxBytes,
 	}
 	api.POST("/transactions/import", imp.Import)
+
+	rep := &ReportHandler{svc: h.Reports}
+	api.GET("/reports/categories", rep.ByCategory)
 }
 
 func healthz(db Pinger) gin.HandlerFunc {

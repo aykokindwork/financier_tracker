@@ -53,3 +53,6 @@ test-stress: test-db
 	TEST_DB_DSN="$(TEST_DB_DSN)" go test -tags=integration -p 1 ./internal/delivery/http -race -count=20 -run Concurrent
 
 check-all: vet test test-integration
+
+seed:
+	docker compose exec -T postgres psql -U finance -d finance < scripts/seed.sql
