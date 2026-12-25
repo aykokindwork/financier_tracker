@@ -3,6 +3,8 @@ export
 
 MIGRATIONS_DIR = migrations
 TEST_DB_DSN ?= postgres://finance:finance@localhost:5432/finance_test?sslmode=disable
+KAFKA_BIN = docker compose exec -T kafka /opt/kafka/bin
+KAFKA_ADDR = --bootstrap-server localhost:9092
 
 .PHONY: up down run \
 	migrate-new migrate-up migrate-down migrate-status \
@@ -10,13 +12,24 @@ TEST_DB_DSN ?= postgres://finance:finance@localhost:5432/finance_test?sslmode=di
 	gen-csv seed explain
 
 up:
-	docker compose up -d
+	docker compose up -d --wait
+	$(MAKE) kafka-topic
 
 down:
 	docker compose down
 
 run:
 	go run ./cmd/api
+
+
+kafka-topic:
+	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
+		--topic transactions.events --partitions 3 --replication-factor 1
+
+kafka-read:
+	$(KAFKA_BIN)/kafka-console-consumer.sh $(KAFKA_ADDR) --topic transactions.events \
+		--from-beginning --timeout-ms 5000 \
+		--property print.partition=true --property print.key=true
 
 # --- Migrations ---
 migrate-new:

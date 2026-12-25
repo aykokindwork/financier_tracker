@@ -13,6 +13,7 @@ import (
 	delivery "github.com/aykokindwork/financier_tracker/internal/delivery/http"
 	"github.com/aykokindwork/financier_tracker/internal/platform/config"
 	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
+	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
 	"github.com/aykokindwork/financier_tracker/internal/platform/postgres"
 	"github.com/aykokindwork/financier_tracker/internal/repository"
 	"github.com/aykokindwork/financier_tracker/internal/service"
@@ -62,6 +63,17 @@ func run() error {
 		Handler:           engine,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+
+	producer := kafkax.NewProducer(cfg.KafkaBrokers, cfg.KafkaTopic)
+	defer producer.Close()
+
+	relay := service.NewRelay(repository.NewOutboxRepository(gdb), producer)
+	relayDone := make(chan struct{})
+	go func() {
+		defer close(relayDone)
+		relay.Run(ctx)
+	}()
+	defer func() { stop(); <-relayDone }() // сначала ждём relay, потом закрываются producer и БД
 
 	errCh := make(chan error, 1)
 	go func() {
