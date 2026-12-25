@@ -9,31 +9,45 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-type TransactionRepository struct{ db *gorm.DB }
+const insertEvents = `INSERT INTO outbox_events (event_type, user_id, payload)
+SELECT 'transaction.created', user_id, jsonb_build_object(
+    'transaction_id', id, 'user_id', user_id, 'account_id', account_id,
+    'category_id', category_id, 'kind', kind, 'amount', amount, 'occurred_at', occurred_at)
+FROM `
+
+type TransactionRepository struct {
+	db *gorm.DB
+}
 
 func NewTransactionRepository(db *gorm.DB) *TransactionRepository {
 	return &TransactionRepository{db: db}
 }
 
 func (r *TransactionRepository) CreateIdempotent(ctx context.Context, t *model.Transaction) (model.Transaction, bool, error) {
-	res := r.db.WithContext(ctx).
-		Clauses(clause.OnConflict{
+	var created bool
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{
 				{Name: "user_id"},
-				{Name: "idempotency_key"},
-			},
+				{Name: "idempotency_key"}},
 			DoNothing: true,
-		}).
-		Create(t)
-	if res.Error != nil {
-		return model.Transaction{}, false, res.Error
+		}).Create(t)
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res.Error
+		}
+		created = true
+		return tx.Exec(insertEvents+"transactions WHERE id = ?", t.ID).Error
+	})
+	if err != nil {
+		return model.Transaction{}, false, err
 	}
-	if res.RowsAffected == 1 {
+
+	if created {
 		return *t, true, nil
 	}
 
 	var existing model.Transaction
-	err := r.db.WithContext(ctx).
+	err = r.db.WithContext(ctx).
 		Where("user_id = ? AND idempotency_key = ?", t.UserID, *t.IdempotencyKey).
 		First(&existing).Error
 	return existing, false, mapFindErr(err)
@@ -80,6 +94,7 @@ func (r *TransactionRepository) CreateBatch(ctx context.Context, txs []model.Tra
 	}
 
 	var sb strings.Builder
+	sb.WriteString("WITH ins AS (")
 	sb.WriteString("INSERT INTO transactions " +
 		"(user_id, account_id, category_id, kind, amount, occurred_at, description, idempotency_key, request_hash) VALUES ")
 	args := make([]any, 0, len(txs)*9)
@@ -91,8 +106,10 @@ func (r *TransactionRepository) CreateBatch(ctx context.Context, txs []model.Tra
 		args = append(args, t.UserID, t.AccountID, t.CategoryID, t.Kind, t.Amount,
 			t.OccurredAt, t.Description, *t.IdempotencyKey, *t.RequestHash)
 	}
-	sb.WriteString(" ON CONFLICT (user_id, idempotency_key) DO NOTHING RETURNING idempotency_key")
-
+	sb.WriteString(" ON CONFLICT (user_id, idempotency_key) DO NOTHING" +
+		" RETURNING id, user_id, account_id, category_id, kind, amount, occurred_at, idempotency_key)," +
+		" ev AS (" + insertEvents + "ins)" +
+		" SELECT idempotency_key FROM ins")
 	rows, err := r.db.WithContext(ctx).Raw(sb.String(), args...).Rows()
 	if err != nil {
 		return 0, nil, err

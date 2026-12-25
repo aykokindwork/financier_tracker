@@ -182,7 +182,7 @@ func TestImportDB_ClientCancelStopsQueries(t *testing.T) {
 		var n int64
 		err := e.db.Raw(`SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'
-			AND query LIKE 'INSERT INTO transactions%'`).Scan(&n).Error
+			AND query LIKE 'WITH ins AS (INSERT INTO transactions%'`).Scan(&n).Error
 		if err != nil {
 			return -1
 		}
