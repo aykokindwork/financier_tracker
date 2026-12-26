@@ -64,6 +64,20 @@ curl -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: imp-1" \
 `GET /reports/categories?from=...&to=...` отдаёт суммы по категориям и валютам,
 даты в RFC3339, обе необязательны.
 
+## События и месячные суммы
+1. Операция и событие пишутся в одной транзакции (таблица `outbox_events`).
+2. Relay отправляет события в Kafka, топик `transactions.events`, ключ `user_id`.
+3. Consumer `aggregates` обновляет `monthly_totals`, дубли отсекает по `processed_events`.
+
+Пока Kafka недоступна, операции принимаются, события ждут в outbox.
+Доставка at-least-once. Битые сообщения пропускаются с предупреждением в логе.
+Опубликованные события из outbox не удаляются.
+
+- `make kafka-read`: прочитать топик
+- `make reconcile`: сверить суммы с операциями, пустой результат значит всё сходится
+
+Интеграционным тестам нужны Postgres и Kafka (`make up`).
+
 ## Тестовые данные и замеры
 `make seed` (один раз, около 3 млн строк), `make explain`. Цифры: [docs/perf.md](docs/perf.md).
 
