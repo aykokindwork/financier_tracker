@@ -41,7 +41,7 @@ func OpenTestDB(t *testing.T) (*gorm.DB, *sql.DB) {
 	require.NoError(t, goose.Up(sqlDB, migrationsDir()))
 
 	require.NoError(t, gdb.Exec(
-		"TRUNCATE transactions, outbox_events, categories, accounts, users RESTART IDENTITY CASCADE").Error)
+		"TRUNCATE transactions, outbox_events, processed_events, monthly_totals, categories, accounts, users RESTART IDENTITY CASCADE").Error)
 	return gdb, sqlDB
 }
 

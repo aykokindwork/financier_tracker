@@ -81,3 +81,6 @@ seed:
 
 explain:
 	docker compose exec -T postgres psql -U finance -d finance < scripts/explain.sql
+
+reconcile:
+	docker compose exec -T postgres psql -U finance -d finance < scripts/reconcile.sql

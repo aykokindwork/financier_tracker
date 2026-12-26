@@ -73,7 +73,18 @@ func run() error {
 		defer close(relayDone)
 		relay.Run(ctx)
 	}()
-	defer func() { stop(); <-relayDone }() // сначала ждём relay, потом закрываются producer и БД
+	defer func() { stop(); <-relayDone }()
+
+	consumer := kafkax.NewConsumer(cfg.KafkaBrokers, cfg.KafkaTopic, "aggregates")
+	defer consumer.Close()
+
+	aggregator := service.NewAggregator(repository.NewAggregateRepository(gdb))
+	consumerDone := make(chan struct{})
+	go func() {
+		defer close(consumerDone)
+		consumer.Run(ctx, aggregator.Handle)
+	}()
+	defer func() { stop(); <-consumerDone }()
 
 	errCh := make(chan error, 1)
 	go func() {
