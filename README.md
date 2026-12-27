@@ -100,4 +100,4 @@ MongoDB локально без пароля.
 `make seed` (один раз, около 3 млн строк), `make explain`. Цифры: [docs/perf.md](docs/perf.md).
 
 ## Дальше
-отчёты и индексы, outbox + Kafka, аудит-лог, observability (см. план).
+observability (см. план).
