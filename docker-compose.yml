@@ -33,6 +33,16 @@ services:
       test: [ "CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1" ]
       interval: 10s
       retries: 10
+
+  mongo:
+    image: mongo:8.0
+    ports: [ "127.0.0.1:27017:27017" ]   # без пароля, поэтому только с твоей машины
+    volumes: [ mongodata:/data/db ]
+    healthcheck:
+      test: [ "CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok" ]
+      interval: 10s
+      retries: 10
 volumes:
   pgdata:
   kafkadata:
+  mongodata:

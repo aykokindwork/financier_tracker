@@ -10,11 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
+	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/mongox"
 	"github.com/aykokindwork/financier_tracker/internal/repository"
 	"github.com/aykokindwork/financier_tracker/internal/service"
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 const kafkaAddr = "localhost:9092"
@@ -68,4 +72,45 @@ func TestPipelineDB_KafkaToTotals(t *testing.T) {
 			COALESCE(SUM(count), 0)::bigint AS count FROM monthly_totals`).Scan(&got).Error
 		return err == nil && got.Total == 350 && got.Count == 2
 	}, 30*time.Second, 200*time.Millisecond)
+}
+
+func TestPipelineDB_AuditToMongo(t *testing.T) {
+	topic := newTopic(t)
+	producer := kafkax.NewProducer([]string{kafkaAddr}, topic)
+	consumer := kafkax.NewConsumer([]string{kafkaAddr}, topic, topic)
+	sink := audit.NewAsyncSink(producer, 10)
+	e := newEnv(t, httpx.Audit(sink))
+
+	client, err := mongox.Open("mongodb://localhost:27017")
+	require.NoError(t, err)
+	coll := client.Database("finance_test").Collection(topic)
+	store := service.NewAuditStore(repository.NewAuditRepository(coll))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	wg.Go(func() { sink.Run(ctx) })
+	wg.Go(func() { consumer.Run(ctx, store.Handle) })
+	defer func() {
+		cancel()
+		wg.Wait()
+		_ = consumer.Close()
+		_ = producer.Close()
+		_ = coll.Drop(context.Background())
+		_ = client.Disconnect(context.Background())
+	}()
+
+	r := e.call(t, "POST", "/auth/register", "", nil,
+		map[string]any{"email": "audit@b.com", "password": "very-secret-123"})
+	require.Equal(t, http.StatusCreated, r.status, string(r.body))
+	id := r.header.Get("X-Request-ID")
+	require.NotEmpty(t, id)
+
+	var rec audit.Record
+	require.Eventually(t, func() bool {
+		return coll.FindOne(ctx, bson.M{"_id": id}).Decode(&rec) == nil
+	}, 30*time.Second, 200*time.Millisecond)
+
+	require.Equal(t, http.StatusCreated, rec.Status)
+	require.Contains(t, rec.Body, "MASKED")
+	require.NotContains(t, fmt.Sprintf("%+v", rec), "very-secret-123")
 }

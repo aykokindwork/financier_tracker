@@ -52,7 +52,7 @@ type errResp struct {
 	} `json:"error"`
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	gdb, sqlDB := testutil.OpenTestDB(t)
@@ -61,7 +61,7 @@ func newEnv(t *testing.T) *env {
 	categoryRepo := repository.NewCategoryRepository(gdb)
 	txRepo := repository.NewTransactionRepository(gdb)
 
-	engine := httpx.NewEngine()
+	engine := httpx.NewEngine(mw...)
 	delivery.Register(engine, delivery.Handler{
 		DB:             sqlDB,
 		Auth:           service.NewAuthService(repository.NewUserRepository(gdb), "integration-test-secret", time.Hour),

@@ -11,9 +11,11 @@ import (
 	"time"
 
 	delivery "github.com/aykokindwork/financier_tracker/internal/delivery/http"
+	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
 	"github.com/aykokindwork/financier_tracker/internal/platform/config"
 	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/mongox"
 	"github.com/aykokindwork/financier_tracker/internal/platform/postgres"
 	"github.com/aykokindwork/financier_tracker/internal/repository"
 	"github.com/aykokindwork/financier_tracker/internal/service"
@@ -41,7 +43,50 @@ func run() error {
 	}
 	defer sqlDB.Close()
 
-	engine := httpx.NewEngine()
+	auditProducer := kafkax.NewProducer(cfg.KafkaBrokers, "http.audit")
+	defer auditProducer.Close()
+
+	auditSink := audit.NewAsyncSink(auditProducer, 1000)
+	auditCtx, stopAudit := context.WithCancel(context.Background())
+	auditDone := make(chan struct{})
+	go func() {
+		defer close(auditDone)
+		auditSink.Run(auditCtx)
+	}()
+	defer func() { stopAudit(); <-auditDone }()
+
+	mongoClient, err := mongox.Open(cfg.MongoURI)
+	if err != nil {
+		return err
+	}
+	defer mongoClient.Disconnect(context.Background())
+
+	auditConsumer := kafkax.NewConsumer(cfg.KafkaBrokers, "http.audit", "audit-writer")
+	defer auditConsumer.Close()
+
+	auditRepo := repository.NewAuditRepository(mongoClient.Database("finance").Collection("audit"))
+	store := service.NewAuditStore(auditRepo)
+	storeDone := make(chan struct{})
+	go func() {
+		defer close(storeDone)
+		for {
+			err := auditRepo.EnsureIndexes(ctx, 30*24*time.Hour)
+			if err == nil {
+				break
+			}
+			slog.Error("audit indexes", "err", err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+			}
+		}
+		auditConsumer.Run(ctx, store.Handle)
+	}()
+	defer func() { stop(); <-storeDone }()
+
+	engine := httpx.NewEngine(httpx.Audit(auditSink))
+
 	authSvc := service.NewAuthService(repository.NewUserRepository(gdb), cfg.JWTSecret, cfg.TokenTTL)
 
 	accountRepo := repository.NewAccountRepository(gdb)

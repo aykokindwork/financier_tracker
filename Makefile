@@ -25,6 +25,12 @@ run:
 kafka-topic:
 	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
 		--topic transactions.events --partitions 3 --replication-factor 1
+	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
+		--topic http.audit --partitions 3 --replication-factor 1
+
+kafka-read-audit:
+	$(KAFKA_BIN)/kafka-console-consumer.sh $(KAFKA_ADDR) --topic http.audit \
+		--from-beginning --timeout-ms 5000
 
 kafka-read:
 	$(KAFKA_BIN)/kafka-console-consumer.sh $(KAFKA_ADDR) --topic transactions.events \

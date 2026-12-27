@@ -1,14 +1,19 @@
 package httpx
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
@@ -130,4 +135,45 @@ func ParamID(c *gin.Context, name string) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+const maxAuditBody = 4 << 10
+
+func Audit(sink audit.Sink) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.URL.Path == "/healthz" {
+			return
+		}
+		start := time.Now()
+		id := rand.Text()
+		c.Header("X-Request-ID", id)
+		body := captureBody(c)
+
+		c.Next() // здесь работает сам запрос
+
+		sink.Save(audit.Record{
+			RequestID: id, CreatedAt: start.UTC(), UserID: UserID(c),
+			Method: c.Request.Method, Path: c.Request.URL.Path,
+			Query: audit.Query(c.Request.URL.Query()), Status: c.Writer.Status(),
+			DurationMS: time.Since(start).Milliseconds(),
+			Headers:    audit.Headers(c.Request.Header), Body: body,
+		})
+	}
+}
+
+// читает тело и кладёт обратно, чтобы хендлер тоже смог его прочитать
+func captureBody(c *gin.Context) string {
+	r := c.Request
+	if r.ContentLength == 0 {
+		return ""
+	}
+	if r.ContentLength < 0 || r.ContentLength > maxAuditBody {
+		return "[not logged]"
+	}
+	raw, err := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	if err != nil {
+		return "[not logged]"
+	}
+	return audit.Body(c.ContentType(), raw)
 }
