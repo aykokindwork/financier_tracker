@@ -76,7 +76,25 @@ curl -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: imp-1" \
 - `make kafka-read`: прочитать топик
 - `make reconcile`: сверить суммы с операциями, пустой результат значит всё сходится
 
-Интеграционным тестам нужны Postgres и Kafka (`make up`).
+## Аудит-лог
+Запрос → middleware → очередь в памяти → Kafka (`http.audit`) → consumer → MongoDB (`finance.audit`).
+
+- У каждого запроса есть `request_id`, он возвращается в заголовке `X-Request-ID`.
+- Секретные заголовки, query-параметры и поля JSON заменяются на `MASKED`.
+- Тело пишется только для JSON до 4 КБ, ответы не пишутся.
+- Записи хранятся 30 дней (TTL-индекс).
+
+Поиск:
+```bash
+docker compose exec mongo mongosh finance --quiet --eval 'db.audit.find({_id:"<request_id>"})'
+```
+
+Ограничения: записи теряются при падении приложения, переполнении очереди
+и недоступности Kafka. Запросы, завершившиеся паникой, не записываются.
+Маскирование идёт по именам полей: номер карты в свободном тексте не скрывается.
+MongoDB локально без пароля.
+
+Интеграционным тестам нужны Postgres и Kafka и MongoDb(`make up`).
 
 ## Тестовые данные и замеры
 `make seed` (один раз, около 3 млн строк), `make explain`. Цифры: [docs/perf.md](docs/perf.md).

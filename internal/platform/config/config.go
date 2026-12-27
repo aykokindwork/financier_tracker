@@ -17,6 +17,7 @@ type Config struct {
 	ImportWorkers  int
 	KafkaBrokers   []string
 	KafkaTopic     string
+	MongoURI       string
 }
 
 func Load() (Config, error) {
@@ -53,6 +54,8 @@ func Load() (Config, error) {
 
 	cfg.KafkaBrokers = strings.Split(getenv("KAFKA_BROKERS", "localhost:9092"), ",")
 	cfg.KafkaTopic = getenv("KAFKA_TOPIC", "transactions.events")
+
+	cfg.MongoURI = getenv("MONGO_URI", "mongodb://localhost:27017")
 
 	return cfg, nil
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/aykokindwork/financier_tracker/internal/platform/config"
 	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/mongox"
 	"github.com/aykokindwork/financier_tracker/internal/platform/postgres"
 	"github.com/aykokindwork/financier_tracker/internal/repository"
 	"github.com/aykokindwork/financier_tracker/internal/service"
@@ -53,6 +54,36 @@ func run() error {
 		auditSink.Run(auditCtx)
 	}()
 	defer func() { stopAudit(); <-auditDone }()
+
+	mongoClient, err := mongox.Open(cfg.MongoURI)
+	if err != nil {
+		return err
+	}
+	defer mongoClient.Disconnect(context.Background())
+
+	auditConsumer := kafkax.NewConsumer(cfg.KafkaBrokers, "http.audit", "audit-writer")
+	defer auditConsumer.Close()
+
+	auditRepo := repository.NewAuditRepository(mongoClient.Database("finance").Collection("audit"))
+	store := service.NewAuditStore(auditRepo)
+	storeDone := make(chan struct{})
+	go func() {
+		defer close(storeDone)
+		for {
+			err := auditRepo.EnsureIndexes(ctx, 30*24*time.Hour)
+			if err == nil {
+				break
+			}
+			slog.Error("audit indexes", "err", err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+			}
+		}
+		auditConsumer.Run(ctx, store.Handle)
+	}()
+	defer func() { stop(); <-storeDone }()
 
 	engine := httpx.NewEngine(httpx.Audit(auditSink))
 
