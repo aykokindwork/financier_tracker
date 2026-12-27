@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -14,6 +15,8 @@ type Config struct {
 	TokenTTL       time.Duration
 	ImportMaxBytes int64
 	ImportWorkers  int
+	KafkaBrokers   []string
+	KafkaTopic     string
 }
 
 func Load() (Config, error) {
@@ -47,6 +50,9 @@ func Load() (Config, error) {
 		}
 		cfg.ImportWorkers = n
 	}
+
+	cfg.KafkaBrokers = strings.Split(getenv("KAFKA_BROKERS", "localhost:9092"), ",")
+	cfg.KafkaTopic = getenv("KAFKA_TOPIC", "transactions.events")
 
 	return cfg, nil
 }
