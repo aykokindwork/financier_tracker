@@ -6,9 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -57,4 +59,32 @@ func TestErrorHandlerStatusByKind(t *testing.T) {
 		require.Equal(t, want, rec.Code)
 		require.Contains(t, rec.Body.String(), "some_code")
 	}
+}
+
+type fakeSink struct{ got []audit.Record }
+
+func (f *fakeSink) Save(r audit.Record) { f.got = append(f.got, r) }
+
+func TestAuditMasksSecretsAndKeepsBody(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	sink := &fakeSink{}
+	r := NewEngine(Audit(sink))
+	var seen string
+	r.POST("/x", func(c *gin.Context) {
+		b, _ := io.ReadAll(c.Request.Body)
+		seen = string(b)
+		c.Status(http.StatusOK)
+	})
+
+	body := `{"user":{"password":"qwerty123"}}`
+	req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer abc.def")
+	r.ServeHTTP(httptest.NewRecorder(), req)
+
+	require.Equal(t, body, seen) // хендлер получил тело целиком
+	require.Len(t, sink.got, 1)
+	record := fmt.Sprintf("%+v", sink.got[0])
+	require.NotContains(t, record, "qwerty123")
+	require.NotContains(t, record, "abc.def")
 }

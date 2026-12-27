@@ -11,6 +11,7 @@ import (
 	"time"
 
 	delivery "github.com/aykokindwork/financier_tracker/internal/delivery/http"
+	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
 	"github.com/aykokindwork/financier_tracker/internal/platform/config"
 	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
@@ -41,7 +42,20 @@ func run() error {
 	}
 	defer sqlDB.Close()
 
-	engine := httpx.NewEngine()
+	auditProducer := kafkax.NewProducer(cfg.KafkaBrokers, "http.audit")
+	defer auditProducer.Close()
+
+	auditSink := audit.NewAsyncSink(auditProducer, 1000)
+	auditCtx, stopAudit := context.WithCancel(context.Background())
+	auditDone := make(chan struct{})
+	go func() {
+		defer close(auditDone)
+		auditSink.Run(auditCtx)
+	}()
+	defer func() { stopAudit(); <-auditDone }()
+
+	engine := httpx.NewEngine(httpx.Audit(auditSink))
+
 	authSvc := service.NewAuthService(repository.NewUserRepository(gdb), cfg.JWTSecret, cfg.TokenTTL)
 
 	accountRepo := repository.NewAccountRepository(gdb)
