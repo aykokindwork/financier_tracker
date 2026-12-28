@@ -10,6 +10,7 @@ const (
 	KindNotFound
 	KindConflict
 	KindPayloadTooLarge
+	KindUnavailable
 )
 
 // Error безопасна для клиента: Code и Message уходят в ответ как есть.

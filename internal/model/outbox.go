@@ -3,10 +3,11 @@ package model
 import "time"
 
 type OutboxEvent struct {
-	ID        int64
-	EventType string
-	UserID    int64
-	Payload   []byte
+	ID          int64
+	EventType   string
+	UserID      int64
+	Payload     []byte
+	TraceParent string
 }
 
 type TransactionCreated struct {

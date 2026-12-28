@@ -35,7 +35,15 @@ func newTopic(t *testing.T) string {
 	})
 	require.Eventually(t, func() bool {
 		p, err := conn.ReadPartitions(topic)
-		return err == nil && len(p) == 1
+		if err != nil || len(p) != 1 {
+			return false
+		}
+		l, err := kafka.DialLeader(context.Background(), "tcp", kafkaAddr, topic, 0)
+		if err != nil {
+			return false
+		}
+		_ = l.Close()
+		return true
 	}, 10*time.Second, 100*time.Millisecond)
 	return topic
 }
@@ -80,6 +88,10 @@ func TestPipelineDB_AuditToMongo(t *testing.T) {
 	consumer := kafkax.NewConsumer([]string{kafkaAddr}, topic, topic)
 	sink := audit.NewAsyncSink(producer, 10)
 	e := newEnv(t, httpx.Audit(sink))
+
+	require.Eventually(t, func() bool {
+		return producer.Publish(context.Background(), []kafkax.Message{{Key: []byte("warmup"), Value: []byte("{}")}}) == nil
+	}, 10*time.Second, 100*time.Millisecond)
 
 	client, err := mongox.Open("mongodb://localhost:27017")
 	require.NoError(t, err)

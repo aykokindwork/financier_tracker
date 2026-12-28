@@ -11,7 +11,9 @@ import (
 
 	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
+	"github.com/aykokindwork/financier_tracker/internal/platform/metrics"
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -87,4 +89,18 @@ func TestAuditMasksSecretsAndKeepsBody(t *testing.T) {
 	record := fmt.Sprintf("%+v", sink.got[0])
 	require.NotContains(t, record, "qwerty123")
 	require.NotContains(t, record, "abc.def")
+}
+
+func TestMetricsUseRouteTemplate(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := NewEngine(Metrics())
+	r.GET("/x/:id", func(c *gin.Context) { c.Status(http.StatusOK) })
+	counter := metrics.HTTPRequests.WithLabelValues("GET", "/x/:id", "200")
+	before := testutil.ToFloat64(counter)
+
+	for _, path := range []string{"/x/1", "/x/2"} {
+		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+	}
+
+	require.Equal(t, before+2, testutil.ToFloat64(counter))
 }

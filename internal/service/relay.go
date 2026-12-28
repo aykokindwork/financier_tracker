@@ -8,6 +8,7 @@ import (
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/tracing"
 )
 
 const relayBatch = 100
@@ -51,10 +52,18 @@ func (r *Relay) Run(ctx context.Context) {
 func (r *Relay) publish(ctx context.Context, events []model.OutboxEvent) error {
 	msgs := make([]kafkax.Message, len(events))
 	for i, e := range events {
+		spanCtx, end := tracing.Continue(ctx, e.TraceParent, "outbox.relay")
+		traceParent := tracing.Inject(spanCtx)
+		end(nil)
+
 		msgs[i] = kafkax.Message{
-			Key:     []byte(strconv.FormatInt(e.UserID, 10)),
-			Value:   e.Payload,
-			Headers: map[string]string{"event_id": strconv.FormatInt(e.ID, 10), "event_type": e.EventType},
+			Key:   []byte(strconv.FormatInt(e.UserID, 10)),
+			Value: e.Payload,
+			Headers: map[string]string{
+				"event_id":    strconv.FormatInt(e.ID, 10),
+				"event_type":  e.EventType,
+				"traceparent": traceParent,
+			},
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
