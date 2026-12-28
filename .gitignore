@@ -7,3 +7,4 @@ Secrets and environment files
 testdata/big.csv
 
 logs
+logs/api.log

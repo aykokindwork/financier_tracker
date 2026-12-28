@@ -18,6 +18,14 @@ func (q *ReportQuery) Validate() error {
 	return nil
 }
 
+type MonthlyReportQuery struct {
+	Month time.Time `form:"month" binding:"required" time_format:"2006-01" time_utc:"1"`
+}
+
+func (q *MonthlyReportQuery) Validate() error {
+	return nil
+}
+
 type CategoryTotalResponse struct {
 	CategoryID int64  `json:"category_id"`
 	Category   string `json:"category"`

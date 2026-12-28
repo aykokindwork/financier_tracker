@@ -115,7 +115,12 @@ func run() error {
 	}()
 	defer metricsServer.Close()
 
-	engine := httpx.NewEngine(otelgin.Middleware("finance-api"), httpx.RequestLog(), httpx.Audit(auditSink))
+	engine := httpx.NewEngine(
+		otelgin.Middleware("finance-api"),
+		httpx.Metrics(),
+		httpx.RequestLog(),
+		httpx.Audit(auditSink),
+	)
 
 	authSvc := service.NewAuthService(repository.NewUserRepository(gdb), cfg.JWTSecret, cfg.TokenTTL)
 

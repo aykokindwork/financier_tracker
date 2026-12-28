@@ -56,6 +56,7 @@ func Register(r *gin.Engine, h Handler) {
 
 	rep := &ReportHandler{svc: h.Reports}
 	api.GET("/reports/categories", rep.ByCategory)
+	api.GET("/reports/monthly", rep.Monthly)
 
 	rh := &RateHandler{rates: h.Rates}
 	api.GET("/rates", rh.Get)
