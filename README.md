@@ -99,5 +99,26 @@ MongoDB локально без пароля.
 ## Тестовые данные и замеры
 `make seed` (один раз, около 3 млн строк), `make explain`. Цифры: [docs/perf.md](docs/perf.md).
 
-## Дальше
-observability (см. план).
+## Курсы валют
+`GET /rates?from=USD&to=KZT` берёт курс у внешнего сервиса (`RATES_URL`).
+Для локальной проверки: `make fake-rates`, поломки включаются через
+`curl -X POST "localhost:8090/mode?status=500"` или `?delay=5s`.
+
+Защита: таймаут 1 с на попытку, до 3 попыток с backoff, circuit breaker
+(5 неудач, пауза 10 с). Если курс получить не удалось, ответ 503.
+
+## Телеметрия
+| Что | Где |
+|---|---|
+| Метрики | Prometheus и Grafana (`docker-compose.yml`, сервер метрик на `:2112`) |
+| Трейсы | Jaeger, http://localhost:16686 |
+| Логи | Kibana, http://localhost:5601, индексы `finance-logs-*` |
+
+Трейс проходит через outbox и Kafka: `traceparent` хранится в `outbox_events.trace_parent`.
+В логе есть `trace_id`, по нему находится тот же запрос в Jaeger.
+Тела, заголовки и query-параметры в лог запросов не пишутся.
+
+## Отчёты
+`GET /reports/categories?from=...&to=...` считает по операциям за любой период.
+`GET /reports/monthly?month=2026-11` читает готовые суммы: быстрее, но может отставать.
+Замеры: [docs/perf.md](docs/perf.md).
