@@ -13,7 +13,7 @@ KAFKA_ADDR = --bootstrap-server localhost:9092
 
 up:
 	docker compose up -d --wait
-	$(MAKE) kafka-topic
+	"$(MAKE)" kafka-topic
 
 down:
 	docker compose down
@@ -36,6 +36,9 @@ kafka-read:
 	$(KAFKA_BIN)/kafka-console-consumer.sh $(KAFKA_ADDR) --topic transactions.events \
 		--from-beginning --timeout-ms 5000 \
 		--property print.partition=true --property print.key=true
+
+fake-rates:
+	go run ./cmd/fakerates
 
 # --- Migrations ---
 migrate-new:

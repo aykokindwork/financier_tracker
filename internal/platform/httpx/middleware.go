@@ -14,6 +14,7 @@ import (
 
 	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
+	"github.com/aykokindwork/financier_tracker/internal/platform/metrics"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
@@ -56,6 +57,7 @@ var statusByKind = map[apperr.Kind]int{
 	apperr.KindNotFound:        http.StatusNotFound,
 	apperr.KindConflict:        http.StatusConflict,
 	apperr.KindPayloadTooLarge: http.StatusRequestEntityTooLarge,
+	apperr.KindUnavailable:     http.StatusServiceUnavailable,
 }
 
 func ErrorHandler() gin.HandlerFunc {
@@ -78,7 +80,7 @@ func ErrorHandler() gin.HandlerFunc {
 			return
 		}
 
-		slog.Error("internal error", "err", err, "method", c.Request.Method, "path", c.FullPath())
+		slog.ErrorContext(c.Request.Context(), "request failed", "err", err.Error())
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "internal", "message": "internal error"}})
 	}
 }
@@ -176,4 +178,17 @@ func captureBody(c *gin.Context) string {
 		return "[not logged]"
 	}
 	return audit.Body(c.ContentType(), raw)
+}
+
+func Metrics() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		route := c.FullPath()
+		if route == "" {
+			route = "unknown" // 404: чужие пути не плодят ряды
+		}
+		metrics.HTTPRequests.WithLabelValues(c.Request.Method, route, strconv.Itoa(c.Writer.Status())).Inc()
+		metrics.HTTPDuration.WithLabelValues(c.Request.Method, route).Observe(time.Since(start).Seconds())
+	}
 }

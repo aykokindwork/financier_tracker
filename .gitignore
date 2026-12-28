@@ -5,3 +5,5 @@ Secrets and environment files
 .idea
 .ideatestdata/big.csv
 testdata/big.csv
+
+.logs

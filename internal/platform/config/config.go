@@ -18,6 +18,9 @@ type Config struct {
 	KafkaBrokers   []string
 	KafkaTopic     string
 	MongoURI       string
+	RatesURL       string
+	OTLPEndpoint   string
+	LogFile        string
 }
 
 func Load() (Config, error) {
@@ -56,6 +59,12 @@ func Load() (Config, error) {
 	cfg.KafkaTopic = getenv("KAFKA_TOPIC", "transactions.events")
 
 	cfg.MongoURI = getenv("MONGO_URI", "mongodb://localhost:27017")
+
+	cfg.RatesURL = getenv("RATES_URL", "http://localhost:8090")
+
+	cfg.OTLPEndpoint = getenv("OTLP_ENDPOINT", "localhost:4318")
+
+	cfg.LogFile = getenv("LOG_FILE", "logs/api.log")
 
 	return cfg, nil
 }

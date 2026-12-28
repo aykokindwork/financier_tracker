@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,14 +12,19 @@ import (
 	"time"
 
 	delivery "github.com/aykokindwork/financier_tracker/internal/delivery/http"
+	"github.com/aykokindwork/financier_tracker/internal/integration/rates"
 	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
 	"github.com/aykokindwork/financier_tracker/internal/platform/config"
 	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/logx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/mongox"
 	"github.com/aykokindwork/financier_tracker/internal/platform/postgres"
+	"github.com/aykokindwork/financier_tracker/internal/platform/tracing"
 	"github.com/aykokindwork/financier_tracker/internal/repository"
 	"github.com/aykokindwork/financier_tracker/internal/service"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
 func main() {
@@ -36,6 +42,22 @@ func run() error {
 	if err != nil {
 		return err
 	}
+
+	closeLog, err := logx.Setup(cfg.LogFile)
+	if err != nil {
+		log.Fatalf("logs: %v", err)
+	}
+	defer closeLog()
+
+	shutdownTracing, err := tracing.Setup(context.Background(), cfg.OTLPEndpoint, "finance-api")
+	if err != nil {
+		log.Fatalf("tracing: %v", err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = shutdownTracing(ctx)
+	}()
 
 	gdb, sqlDB, err := postgres.Open(ctx, cfg.DBDSN)
 	if err != nil {
@@ -85,7 +107,15 @@ func run() error {
 	}()
 	defer func() { stop(); <-storeDone }()
 
-	engine := httpx.NewEngine(httpx.Audit(auditSink))
+	metricsServer := &http.Server{Addr: ":2112", Handler: promhttp.Handler()}
+	go func() {
+		if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("metrics server", "err", err)
+		}
+	}()
+	defer metricsServer.Close()
+
+	engine := httpx.NewEngine(otelgin.Middleware("finance-api"), httpx.RequestLog(), httpx.Audit(auditSink))
 
 	authSvc := service.NewAuthService(repository.NewUserRepository(gdb), cfg.JWTSecret, cfg.TokenTTL)
 
@@ -102,6 +132,7 @@ func run() error {
 		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 500, cfg.ImportWorkers),
 		ImportMaxBytes: cfg.ImportMaxBytes,
 		Reports:        service.NewReportService(repository.NewReportRepository(gdb)),
+		Rates:          rates.New(cfg.RatesURL, 2*time.Second),
 	})
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

@@ -68,3 +68,8 @@ var (
 	ErrInvalidCursor    = New(KindInvalid, "invalid_cursor", "cursor is invalid")
 	ErrCursorWithOffset = New(KindInvalid, "cursor_with_offset", "use either cursor or offset")
 )
+
+var (
+	ErrRateUnavailable  = New(KindUnavailable, "rate_unavailable", "exchange rate is unavailable")
+	ErrInvalidRateQuery = New(KindInvalid, "invalid_rate_query", "from and to must be 3 capital letters")
+)

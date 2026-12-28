@@ -5,12 +5,13 @@ import (
 	"strings"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/tracing"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-const insertEvents = `INSERT INTO outbox_events (event_type, user_id, payload)
-SELECT 'transaction.created', user_id, jsonb_build_object(
+const insertEvents = `INSERT INTO outbox_events (event_type, user_id, trace_parent, payload)
+SELECT 'transaction.created', user_id, ?, jsonb_build_object(
     'transaction_id', id, 'user_id', user_id, 'account_id', account_id,
     'category_id', category_id, 'kind', kind, 'amount', amount, 'occurred_at', occurred_at)
 FROM `
@@ -36,7 +37,7 @@ func (r *TransactionRepository) CreateIdempotent(ctx context.Context, t *model.T
 			return res.Error
 		}
 		created = true
-		return tx.Exec(insertEvents+"transactions WHERE id = ?", t.ID).Error
+		return tx.Exec(insertEvents+"transactions WHERE id = ?", tracing.Inject(ctx), t.ID).Error
 	})
 	if err != nil {
 		return model.Transaction{}, false, err
@@ -110,6 +111,7 @@ func (r *TransactionRepository) CreateBatch(ctx context.Context, txs []model.Tra
 		" RETURNING id, user_id, account_id, category_id, kind, amount, occurred_at, idempotency_key)," +
 		" ev AS (" + insertEvents + "ins)" +
 		" SELECT idempotency_key FROM ins")
+	args = append(args, tracing.Inject(ctx))
 	rows, err := r.db.WithContext(ctx).Raw(sb.String(), args...).Rows()
 	if err != nil {
 		return 0, nil, err

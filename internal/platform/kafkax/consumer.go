@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/aykokindwork/financier_tracker/internal/platform/tracing"
 	"github.com/segmentio/kafka-go"
 )
 
@@ -29,16 +30,24 @@ func (c *Consumer) Run(ctx context.Context, handle func(context.Context, Message
 			}
 			continue
 		}
+
 		msg := Message{Key: m.Key, Value: m.Value, Headers: map[string]string{}}
 		for _, h := range m.Headers {
 			msg.Headers[h.Key] = string(h.Value)
 		}
-		for err = handle(ctx, msg); err != nil; err = handle(ctx, msg) {
+
+		// Начало трейсинга
+		hctx, end := tracing.Continue(ctx, msg.Headers["traceparent"], "kafka.consume")
+		for err = handle(hctx, msg); err != nil; err = handle(hctx, msg) {
 			slog.Error("kafka handle", "err", err, "offset", m.Offset)
 			if !sleep(ctx) {
+				end(err) // закрываем спан с ошибкой перед выходом
 				return
 			}
 		}
+		end(nil) // закрываем спан как успешный
+		// Конец трейсинга
+
 		if err := c.r.CommitMessages(ctx, m); err != nil && ctx.Err() == nil {
 			slog.Error("kafka commit", "err", err)
 		}

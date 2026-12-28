@@ -22,6 +22,7 @@ type Handler struct {
 	Import         ImportService
 	ImportMaxBytes int64
 	Reports        ReportService
+	Rates          RateProvider
 }
 
 func Register(r *gin.Engine, h Handler) {
@@ -55,6 +56,10 @@ func Register(r *gin.Engine, h Handler) {
 
 	rep := &ReportHandler{svc: h.Reports}
 	api.GET("/reports/categories", rep.ByCategory)
+
+	rh := &RateHandler{rates: h.Rates}
+	api.GET("/rates", rh.Get)
+
 }
 
 func healthz(db Pinger) gin.HandlerFunc {
