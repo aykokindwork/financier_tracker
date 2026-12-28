@@ -6,4 +6,4 @@ Secrets and environment files
 .ideatestdata/big.csv
 testdata/big.csv
 
-.logs
+logs
