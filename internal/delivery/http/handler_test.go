@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
-	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )

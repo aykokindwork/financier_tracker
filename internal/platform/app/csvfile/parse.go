@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
 const maxDescriptionLen = 500

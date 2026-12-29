@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
 // ParseAmount переводит десятичную строку в минимальные единицы (копейки/центы)

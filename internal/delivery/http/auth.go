@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
+	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
 	"github.com/gin-gonic/gin"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"

@@ -12,8 +12,8 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
-	"github.com/aykokindwork/financier_tracker/internal/platform/csvfile"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/csvfile"
 )
 
 const (

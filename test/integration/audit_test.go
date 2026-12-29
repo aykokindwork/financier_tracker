@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
-	"github.com/aykokindwork/financier_tracker/internal/platform/mongox"
+	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/storage/mongox"
 	"github.com/aykokindwork/financier_tracker/internal/repository"
 	"github.com/aykokindwork/financier_tracker/internal/service"
 	"github.com/stretchr/testify/require"

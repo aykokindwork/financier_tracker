@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
-	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
-	"github.com/aykokindwork/financier_tracker/internal/platform/metrics"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/observability/metrics"
+	"github.com/aykokindwork/financier_tracker/internal/platform/web/audit"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"

@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 )
 
 type Publisher interface {

@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
-	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/web/audit"
 )
 
 type AuditRepo interface {

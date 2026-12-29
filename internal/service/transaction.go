@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
 const (

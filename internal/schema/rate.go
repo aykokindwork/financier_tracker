@@ -3,7 +3,7 @@ package schema
 import (
 	"regexp"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
 var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 	"github.com/stretchr/testify/require"
 )
 

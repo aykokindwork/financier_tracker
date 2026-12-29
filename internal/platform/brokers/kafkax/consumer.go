@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/tracing"
+	"github.com/aykokindwork/financier_tracker/internal/platform/observability/tracing"
 	"github.com/segmentio/kafka-go"
 )
 
