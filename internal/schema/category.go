@@ -17,6 +17,7 @@ func (r *CreateCategoryRequest) Validate() error {
 	if r.Name == "" {
 		return apperr.ErrInvalidName
 	}
+
 	return nil
 }
 

@@ -18,7 +18,12 @@ type CategoryService interface {
 type CategoryHandler struct{ svc CategoryService }
 
 func toCategoryResponse(c model.Category) schema.CategoryResponse {
-	return schema.CategoryResponse{ID: c.ID, Name: c.Name, Kind: c.Kind, CreatedAt: c.CreatedAt}
+	return schema.CategoryResponse{
+		ID:        c.ID,
+		Name:      c.Name,
+		Kind:      c.Kind,
+		CreatedAt: c.CreatedAt,
+	}
 }
 
 func (h *CategoryHandler) Create(c *gin.Context) {
@@ -26,11 +31,13 @@ func (h *CategoryHandler) Create(c *gin.Context) {
 	if !httpx.BindJSON(c, &req) {
 		return
 	}
+
 	cat, err := h.svc.Create(c.Request.Context(), httpx.UserID(c), req.Name, req.Kind)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
+
 	c.JSON(http.StatusCreated, toCategoryResponse(cat))
 }
 
@@ -40,9 +47,11 @@ func (h *CategoryHandler) List(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+
 	out := make([]schema.CategoryResponse, 0, len(list))
 	for _, cat := range list {
 		out = append(out, toCategoryResponse(cat))
 	}
+
 	c.JSON(http.StatusOK, out)
 }

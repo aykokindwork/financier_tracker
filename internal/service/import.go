@@ -73,7 +73,12 @@ type importJob struct {
 	lines []int
 }
 
-func (s *ImportService) Import(ctx context.Context, userID int64, key string, src io.Reader) (model.ImportResult, error) {
+func (s *ImportService) Import(
+	ctx context.Context,
+	userID int64,
+	key string,
+	src io.Reader,
+) (model.ImportResult, error) {
 	key, err := normalizeKey(key)
 	if err != nil {
 		return model.ImportResult{}, err
@@ -120,10 +125,12 @@ func (s *ImportService) Import(ctx context.Context, userID int64, key string, sr
 				if err := gctx.Err(); err != nil {
 					return err
 				}
+
 				if err := s.insertBatch(gctx, userID, job, &results[w]); err != nil {
 					return err
 				}
 			}
+
 			return nil
 		})
 	}
@@ -135,7 +142,10 @@ func (s *ImportService) Import(ctx context.Context, userID int64, key string, sr
 	return mergeResults(append(results, parsed)...), nil
 }
 
-func (s *ImportService) loadNames(ctx context.Context, userID int64) (map[string]model.Account, map[string]model.Category, error) {
+func (s *ImportService) loadNames(
+	ctx context.Context,
+	userID int64,
+) (map[string]model.Account, map[string]model.Category, error) {
 	accounts, err := s.accounts.ListByUserID(ctx, userID)
 	if err != nil {
 		return nil, nil, err
@@ -155,6 +165,7 @@ func (s *ImportService) loadNames(ctx context.Context, userID int64) (map[string
 	for _, c := range categories {
 		categoryByName[c.Name] = c
 	}
+
 	return accountByName, categoryByName, nil
 }
 
@@ -199,12 +210,14 @@ func (s *ImportService) readAndBatch(
 		if errors.Is(err, io.EOF) {
 			break
 		}
+
 		res.TotalRows++
 
 		if err != nil {
 			if !isRowError(err) {
 				return err
 			}
+
 			addRowError(res, line, err)
 			continue
 		}
@@ -244,6 +257,7 @@ func (s *ImportService) readAndBatch(
 			}
 		}
 	}
+
 	return send()
 }
 
@@ -282,6 +296,7 @@ func (s *ImportService) insertBatch(
 			addRowError(res, job.lines[idx], apperr.ErrIdempotencyKeyReused)
 		}
 	}
+
 	return nil
 }
 
@@ -308,6 +323,7 @@ func mergeResults(parts ...model.ImportResult) model.ImportResult {
 	if len(out.Errors) > maxReportedErrors {
 		out.Errors = out.Errors[:maxReportedErrors]
 	}
+
 	return out
 }
 
@@ -332,6 +348,7 @@ func newRowError(line int, err error) model.ImportRowError {
 			Message: ae.Message,
 		}
 	}
+
 	return model.ImportRowError{
 		Line:    line,
 		Code:    "internal",

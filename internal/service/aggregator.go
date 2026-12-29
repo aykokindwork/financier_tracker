@@ -16,7 +16,9 @@ type AggregateRepo interface {
 
 type Aggregator struct{ repo AggregateRepo }
 
-func NewAggregator(repo AggregateRepo) *Aggregator { return &Aggregator{repo: repo} }
+func NewAggregator(repo AggregateRepo) *Aggregator {
+	return &Aggregator{repo: repo}
+}
 
 func (a *Aggregator) Handle(ctx context.Context, m kafkax.Message) error {
 	id, err := strconv.ParseInt(m.Headers["event_id"], 10, 64)
@@ -29,6 +31,6 @@ func (a *Aggregator) Handle(ctx context.Context, m kafkax.Message) error {
 		slog.Warn("skip bad message", "err", err)
 		return nil
 	}
-	
+
 	return a.repo.Apply(ctx, id, ev)
 }

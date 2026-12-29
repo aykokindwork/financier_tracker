@@ -24,7 +24,9 @@ var secret = map[string]bool{
 	"cvv":           true,
 }
 
-func isSecret(key string) bool { return secret[strings.ToLower(key)] }
+func isSecret(key string) bool {
+	return secret[strings.ToLower(key)]
+}
 
 func Headers(h http.Header) map[string]string {
 	out := map[string]string{}
@@ -35,6 +37,7 @@ func Headers(h http.Header) map[string]string {
 			out[k] = strings.Join(v, ", ")
 		}
 	}
+
 	return out
 }
 
@@ -44,6 +47,7 @@ func Query(q url.Values) string {
 			q.Set(k, masked)
 		}
 	}
+
 	return q.Encode()
 }
 
@@ -55,6 +59,7 @@ func Body(contentType string, raw []byte) string {
 	if contentType != "application/json" || !json.Valid(raw) || d.Decode(&v) != nil {
 		return "[not logged]"
 	}
+
 	maskValue(v)
 	out, _ := json.Marshal(v)
 	return string(out)

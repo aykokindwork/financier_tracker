@@ -30,7 +30,12 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
-	c.JSON(http.StatusCreated, schema.UserResponse{ID: u.ID, Email: u.Email, CreatedAt: u.CreatedAt})
+
+	c.JSON(http.StatusCreated, schema.UserResponse{
+		ID:        u.ID,
+		Email:     u.Email,
+		CreatedAt: u.CreatedAt,
+	})
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
@@ -44,5 +49,6 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+
 	c.JSON(http.StatusOK, schema.TokenResponse{AccessToken: token})
 }

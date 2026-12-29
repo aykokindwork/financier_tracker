@@ -9,7 +9,9 @@ import (
 
 type AccountRepository struct{ db *gorm.DB }
 
-func NewAccountRepository(db *gorm.DB) *AccountRepository { return &AccountRepository{db: db} }
+func NewAccountRepository(db *gorm.DB) *AccountRepository {
+	return &AccountRepository{db: db}
+}
 
 func (r *AccountRepository) Create(ctx context.Context, a *model.Account) error {
 	return mapCreateErr(r.db.WithContext(ctx).Create(a).Error)

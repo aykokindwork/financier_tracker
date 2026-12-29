@@ -60,5 +60,6 @@ func TestAuditDB_Indexes(t *testing.T) {
 			ttl = *s.ExpireAfterSeconds
 		}
 	}
+
 	require.EqualValues(t, 3600, ttl)
 }

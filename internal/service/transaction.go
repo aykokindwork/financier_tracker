@@ -37,11 +37,24 @@ type TransactionService struct {
 	categories CategoryReader
 }
 
-func NewTransactionService(repo TransactionRepo, accounts AccountReader, categories CategoryReader) *TransactionService {
-	return &TransactionService{repo: repo, accounts: accounts, categories: categories}
+func NewTransactionService(
+	repo TransactionRepo,
+	accounts AccountReader,
+	categories CategoryReader,
+) *TransactionService {
+	return &TransactionService{
+		repo:       repo,
+		accounts:   accounts,
+		categories: categories,
+	}
 }
 
-func (s *TransactionService) Create(ctx context.Context, userID int64, key string, t model.Transaction) (model.Transaction, bool, error) {
+func (s *TransactionService) Create(
+	ctx context.Context,
+	userID int64,
+	key string,
+	t model.Transaction,
+) (model.Transaction, bool, error) {
 	key, err := normalizeKey(key)
 	if err != nil {
 		return model.Transaction{}, false, err
@@ -57,6 +70,7 @@ func (s *TransactionService) Create(ctx context.Context, userID int64, key strin
 		if errors.Is(err, apperr.ErrNotFound) {
 			return model.Transaction{}, false, apperr.ErrAccountNotFound
 		}
+
 		return model.Transaction{}, false, err
 	}
 
@@ -65,6 +79,7 @@ func (s *TransactionService) Create(ctx context.Context, userID int64, key strin
 		if errors.Is(err, apperr.ErrNotFound) {
 			return model.Transaction{}, false, apperr.ErrCategoryNotFound
 		}
+
 		return model.Transaction{}, false, err
 	}
 
@@ -74,6 +89,7 @@ func (s *TransactionService) Create(ctx context.Context, userID int64, key strin
 	if t.OccurredAt.IsZero() {
 		t.OccurredAt = time.Now()
 	}
+
 	t.OccurredAt = t.OccurredAt.UTC()
 
 	t.IdempotencyKey = &key
@@ -91,6 +107,7 @@ func (s *TransactionService) Create(ctx context.Context, userID int64, key strin
 	if stored.RequestHash == nil || *stored.RequestHash != hash {
 		return model.Transaction{}, false, apperr.ErrIdempotencyKeyReused
 	}
+
 	return stored, true, nil
 }
 
@@ -98,7 +115,11 @@ func (s *TransactionService) Get(ctx context.Context, userID, id int64) (model.T
 	return s.repo.GetByID(ctx, userID, id)
 }
 
-func (s *TransactionService) List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error) {
+func (s *TransactionService) List(
+	ctx context.Context,
+	userID int64,
+	f model.TransactionFilter,
+) ([]model.Transaction, error) {
 	if f.Limit <= 0 {
 		f.Limit = model.DefaultPageLimit
 	}
@@ -117,6 +138,7 @@ func requestHash(t model.Transaction) string {
 	if !t.OccurredAt.IsZero() {
 		occurred = t.OccurredAt.UTC().Format(time.RFC3339Nano)
 	}
+
 	payload, _ := json.Marshal(struct {
 		AccountID   int64  `json:"a"`
 		CategoryID  int64  `json:"c"`
@@ -136,5 +158,6 @@ func normalizeKey(key string) (string, error) {
 	case len(key) > maxKeyLen:
 		return "", apperr.ErrIdempotencyKeyInvalid
 	}
+
 	return key, nil
 }

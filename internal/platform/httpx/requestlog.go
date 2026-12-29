@@ -17,10 +17,12 @@ func RequestLog() gin.HandlerFunc {
 		if status >= 500 {
 			level = slog.LevelError
 		}
+
 		route := c.FullPath() // шаблон "/transactions/:id", без значений
 		if route == "" {
 			route = "unmatched"
 		}
+
 		slog.LogAttrs(c.Request.Context(), level, "http request",
 			slog.String("method", c.Request.Method),
 			slog.String("route", route),

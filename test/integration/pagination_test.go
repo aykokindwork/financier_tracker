@@ -28,11 +28,13 @@ func TestPaginationDB_Keyset(t *testing.T) {
 			require.False(t, seen[tx.ID])
 			seen[tx.ID] = true
 		}
+
 		path = ""
 		if next := r.header.Get("X-Next-Cursor"); next != "" {
 			path = "/transactions?limit=2&cursor=" + next
 		}
 	}
+
 	require.Len(t, seen, 5)
 
 	r := e.call(t, "GET", "/transactions?cursor=abc", u.token, nil, nil)

@@ -9,7 +9,9 @@ import (
 
 type CategoryRepository struct{ db *gorm.DB }
 
-func NewCategoryRepository(db *gorm.DB) *CategoryRepository { return &CategoryRepository{db: db} }
+func NewCategoryRepository(db *gorm.DB) *CategoryRepository {
+	return &CategoryRepository{db: db}
+}
 
 func (r *CategoryRepository) Create(ctx context.Context, c *model.Category) error {
 	return mapCreateErr(r.db.WithContext(ctx).Create(c).Error)

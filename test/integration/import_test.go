@@ -27,6 +27,7 @@ func importRows(n int) []string {
 	for i := range rows {
 		rows[i] = fmt.Sprintf("2026-12-20,Card,Food,%d,row %d", i+1, i)
 	}
+
 	return rows
 }
 
@@ -37,16 +38,20 @@ func (e *env) uploadRequest(ctx context.Context, token, key, file string) (*http
 	if err != nil {
 		return nil, err
 	}
+
 	if _, err := io.WriteString(part, file); err != nil {
 		return nil, err
 	}
+
 	if err := w.Close(); err != nil {
 		return nil, err
 	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.srv.URL+"/transactions/import", &body)
 	if err != nil {
 		return nil, err
 	}
+
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Idempotency-Key", key)
@@ -59,13 +64,18 @@ func (e *env) upload(token, key, file string) (resp, error) {
 	if err != nil {
 		return resp{}, err
 	}
+
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return resp{}, err
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(res.Body)
-	return resp{status: res.StatusCode, header: res.Header, body: b}, err
+	return resp{
+		status: res.StatusCode,
+		header: res.Header,
+		body:   b,
+	}, err
 }
 
 func (e *env) importOK(t *testing.T, token, key, file string) schema.ImportResponse {
@@ -110,6 +120,7 @@ func TestImportDB_MixedRows(t *testing.T) {
 		require.Equal(t, i+3, rep.Errors[i].Line)
 		require.Equal(t, code, rep.Errors[i].Code)
 	}
+
 	require.EqualValues(t, 2, e.countTx(t))
 	require.EqualValues(t, 1250, e.amountOf(t, "milk"))
 }
@@ -162,6 +173,7 @@ func TestImportDB_ConcurrentSameFile(t *testing.T) {
 		imported += rep.Imported
 		duplicates += rep.Duplicates
 	}
+
 	require.Equal(t, 500, imported)
 	require.Equal(t, 2000, duplicates)
 	require.EqualValues(t, 500, e.countTx(t))
@@ -186,6 +198,7 @@ func TestImportDB_ClientCancelStopsQueries(t *testing.T) {
 		if err != nil {
 			return -1
 		}
+
 		return n
 	}
 
@@ -199,6 +212,7 @@ func TestImportDB_ClientCancelStopsQueries(t *testing.T) {
 		if err == nil {
 			res.Body.Close()
 		}
+
 		done <- err
 	}()
 

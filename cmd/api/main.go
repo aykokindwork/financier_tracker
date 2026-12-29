@@ -75,7 +75,10 @@ func run() error {
 		defer close(auditDone)
 		auditSink.Run(auditCtx)
 	}()
-	defer func() { stopAudit(); <-auditDone }()
+	defer func() {
+		stopAudit()
+		<-auditDone
+	}()
 
 	mongoClient, err := mongox.Open(cfg.MongoURI)
 	if err != nil {
@@ -96,6 +99,7 @@ func run() error {
 			if err == nil {
 				break
 			}
+
 			slog.Error("audit indexes", "err", err)
 			select {
 			case <-ctx.Done():
@@ -103,11 +107,18 @@ func run() error {
 			case <-time.After(5 * time.Second):
 			}
 		}
+
 		auditConsumer.Run(ctx, store.Handle)
 	}()
-	defer func() { stop(); <-storeDone }()
+	defer func() {
+		stop()
+		<-storeDone
+	}()
 
-	metricsServer := &http.Server{Addr: ":2112", Handler: promhttp.Handler()}
+	metricsServer := &http.Server{
+		Addr:    ":2112",
+		Handler: promhttp.Handler(),
+	}
 	go func() {
 		if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("metrics server", "err", err)
@@ -154,7 +165,10 @@ func run() error {
 		defer close(relayDone)
 		relay.Run(ctx)
 	}()
-	defer func() { stop(); <-relayDone }()
+	defer func() {
+		stop()
+		<-relayDone
+	}()
 
 	consumer := kafkax.NewConsumer(cfg.KafkaBrokers, cfg.KafkaTopic, "aggregates")
 	defer consumer.Close()
@@ -165,7 +179,10 @@ func run() error {
 		defer close(consumerDone)
 		consumer.Run(ctx, aggregator.Handle)
 	}()
-	defer func() { stop(); <-consumerDone }()
+	defer func() {
+		stop()
+		<-consumerDone
+	}()
 
 	errCh := make(chan error, 1)
 	go func() {

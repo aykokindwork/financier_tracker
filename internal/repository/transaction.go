@@ -24,7 +24,10 @@ func NewTransactionRepository(db *gorm.DB) *TransactionRepository {
 	return &TransactionRepository{db: db}
 }
 
-func (r *TransactionRepository) CreateIdempotent(ctx context.Context, t *model.Transaction) (model.Transaction, bool, error) {
+func (r *TransactionRepository) CreateIdempotent(
+	ctx context.Context,
+	t *model.Transaction,
+) (model.Transaction, bool, error) {
 	var created bool
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Clauses(clause.OnConflict{
@@ -36,6 +39,7 @@ func (r *TransactionRepository) CreateIdempotent(ctx context.Context, t *model.T
 		if res.Error != nil || res.RowsAffected == 0 {
 			return res.Error
 		}
+
 		created = true
 		return tx.Exec(insertEvents+"transactions WHERE id = ?", tracing.Inject(ctx), t.ID).Error
 	})
@@ -60,7 +64,11 @@ func (r *TransactionRepository) GetByID(ctx context.Context, userID, id int64) (
 	return t, mapFindErr(err)
 }
 
-func (r *TransactionRepository) List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error) {
+func (r *TransactionRepository) List(
+	ctx context.Context,
+	userID int64,
+	f model.TransactionFilter,
+) ([]model.Transaction, error) {
 	q := r.db.WithContext(ctx).Where("user_id = ?", userID)
 	if f.AccountID != nil {
 		q = q.Where("account_id = ?", *f.AccountID)
@@ -89,7 +97,10 @@ func (r *TransactionRepository) List(ctx context.Context, userID int64, f model.
 
 // CreateBatch вставляет пачку одним запросом. Строки, чей (user_id, idempotency_key) уже есть,
 // пропускаются. Возвращает число вставленных и индексы (во входном срезе) пропущенных.
-func (r *TransactionRepository) CreateBatch(ctx context.Context, txs []model.Transaction) (int, []int, error) {
+func (r *TransactionRepository) CreateBatch(
+	ctx context.Context,
+	txs []model.Transaction,
+) (int, []int, error) {
 	if len(txs) == 0 {
 		return 0, nil, nil
 	}
@@ -103,10 +114,12 @@ func (r *TransactionRepository) CreateBatch(ctx context.Context, txs []model.Tra
 		if i > 0 {
 			sb.WriteString(",")
 		}
+
 		sb.WriteString("(?,?,?,?,?,?,?,?,?)")
 		args = append(args, t.UserID, t.AccountID, t.CategoryID, t.Kind, t.Amount,
 			t.OccurredAt, t.Description, *t.IdempotencyKey, *t.RequestHash)
 	}
+
 	sb.WriteString(" ON CONFLICT (user_id, idempotency_key) DO NOTHING" +
 		" RETURNING id, user_id, account_id, category_id, kind, amount, occurred_at, idempotency_key)," +
 		" ev AS (" + insertEvents + "ins)" +
@@ -124,8 +137,10 @@ func (r *TransactionRepository) CreateBatch(ctx context.Context, txs []model.Tra
 		if err := rows.Scan(&key); err != nil {
 			return 0, nil, err
 		}
+
 		inserted[key] = struct{}{}
 	}
+
 	if err := rows.Err(); err != nil {
 		return 0, nil, err
 	}
@@ -136,11 +151,16 @@ func (r *TransactionRepository) CreateBatch(ctx context.Context, txs []model.Tra
 			skipped = append(skipped, i)
 		}
 	}
+
 	return len(inserted), skipped, nil
 }
 
 // HashesByKeys возвращает request_hash уже сохранённых строк по их ключам.
-func (r *TransactionRepository) HashesByKeys(ctx context.Context, userID int64, keys []string) (map[string]string, error) {
+func (r *TransactionRepository) HashesByKeys(
+	ctx context.Context,
+	userID int64,
+	keys []string,
+) (map[string]string, error) {
 	var found []struct {
 		IdempotencyKey string
 		RequestHash    string
@@ -157,5 +177,6 @@ func (r *TransactionRepository) HashesByKeys(ctx context.Context, userID int64, 
 	for _, f := range found {
 		out[f.IdempotencyKey] = f.RequestHash
 	}
+
 	return out, nil
 }

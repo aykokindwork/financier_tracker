@@ -15,7 +15,10 @@ func TestReportDB_ByCategoryAndCurrency(t *testing.T) {
 	a := e.newUser(t, "a@b.com") // счёт Card в USD
 	b := e.newUser(t, "b@b.com")
 
-	r := e.call(t, "POST", "/accounts", a.token, nil, map[string]any{"name": "Kaspi", "currency": "KZT"})
+	r := e.call(t, "POST", "/accounts", a.token, nil, map[string]any{
+		"name":     "Kaspi",
+		"currency": "KZT",
+	})
 	require.Equal(t, http.StatusCreated, r.status, string(r.body))
 	kzt := a
 	kzt.accountID = decode[txResp](t, r.body).ID
@@ -36,8 +39,12 @@ func TestReportDB_ByCategoryAndCurrency(t *testing.T) {
 	for _, row := range rows {
 		totals[row.Currency] = row.Total
 	}
+
 	require.Len(t, rows, 2)
-	require.Equal(t, map[string]int64{"USD": 350, "KZT": 5000}, totals)
+	require.Equal(t, map[string]int64{
+		"USD": 350,
+		"KZT": 5000,
+	}, totals)
 
 	r = e.call(t, "GET", "/reports/categories?from=2027-01-01T00:00:00Z", a.token, nil, nil)
 	require.JSONEq(t, `[]`, string(r.body))

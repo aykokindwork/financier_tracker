@@ -23,6 +23,7 @@ func TestAggregatorDB_Idempotent(t *testing.T) {
 		r := e.call(t, "POST", "/transactions", u.token, idem(fmt.Sprint(i)), txBody(u, amount))
 		require.Equal(t, http.StatusCreated, r.status, string(r.body))
 	}
+
 	var events []model.OutboxEvent
 	require.NoError(t, e.db.Raw("SELECT id, payload FROM outbox_events ORDER BY id").Scan(&events).Error)
 

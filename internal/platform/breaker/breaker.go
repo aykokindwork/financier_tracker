@@ -24,7 +24,11 @@ type Breaker struct {
 }
 
 func NewBreaker(threshold int, cooldown time.Duration) *Breaker {
-	return &Breaker{threshold: threshold, cooldown: cooldown, now: time.Now}
+	return &Breaker{
+		threshold: threshold,
+		cooldown:  cooldown,
+		now:       time.Now,
+	}
 }
 
 func (b *Breaker) Allow() bool {
@@ -35,10 +39,12 @@ func (b *Breaker) Allow() bool {
 		if b.now().Sub(b.openedAt) < b.cooldown {
 			return false
 		}
+
 		b.state = halfOpen // этот запрос пробный
 	case halfOpen:
 		return false // пробный уже идёт
 	}
+
 	return true
 }
 

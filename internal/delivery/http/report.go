@@ -25,15 +25,21 @@ func (h *ReportHandler) ByCategory(c *gin.Context) {
 	if !httpx.BindQuery(c, &q) {
 		return
 	}
-	rows, err := h.svc.ByCategory(c.Request.Context(), httpx.UserID(c), model.ReportFilter{From: q.From, To: q.To})
+
+	rows, err := h.svc.ByCategory(c.Request.Context(), httpx.UserID(c), model.ReportFilter{
+		From: q.From,
+		To:   q.To,
+	})
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
+
 	out := make([]schema.CategoryTotalResponse, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, schema.CategoryTotalResponse(r)) // поля совпадают
 	}
+
 	c.JSON(http.StatusOK, out)
 }
 
@@ -42,14 +48,17 @@ func (h *ReportHandler) Monthly(c *gin.Context) {
 	if !httpx.BindQuery(c, &q) {
 		return
 	}
+
 	rows, err := h.svc.Monthly(c.Request.Context(), httpx.UserID(c), q.Month)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
+
 	out := make([]schema.CategoryTotalResponse, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, schema.CategoryTotalResponse(r))
 	}
+
 	c.JSON(http.StatusOK, out)
 }

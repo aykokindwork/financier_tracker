@@ -119,7 +119,12 @@ func TestTransactionCreate_OccurredAt(t *testing.T) {
 }
 
 func TestTransactionList_ClampsLimit(t *testing.T) {
-	cases := map[int]int{0: 50, -5: 50, 10: 10, 1000: 200}
+	cases := map[int]int{
+		0:    50,
+		-5:   50,
+		10:   10,
+		1000: 200,
+	}
 	for in, want := range cases {
 		svc, repo := newTxService()
 

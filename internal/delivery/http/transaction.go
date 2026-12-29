@@ -38,6 +38,7 @@ func (h *TransactionHandler) Create(c *gin.Context) {
 	if !httpx.BindJSON(c, &req) {
 		return
 	}
+
 	in := model.Transaction{
 		AccountID:   req.AccountID,
 		CategoryID:  req.CategoryID,
@@ -53,6 +54,7 @@ func (h *TransactionHandler) Create(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+
 	if replayed {
 		c.Header("Idempotent-Replayed", "true")
 	}
@@ -65,11 +67,13 @@ func (h *TransactionHandler) Get(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	t, err := h.svc.Get(c.Request.Context(), httpx.UserID(c), id)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
+
 	c.JSON(http.StatusOK, toTransactionResponse(t))
 }
 
@@ -111,6 +115,6 @@ func (h *TransactionHandler) List(c *gin.Context) {
 			ID:         last.ID,
 		}))
 	}
-	
+
 	c.JSON(http.StatusOK, out)
 }

@@ -36,18 +36,22 @@ func Auth(p TokenParser) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+
 		uid, err := p.ParseToken(token)
 		if err != nil {
 			_ = c.Error(apperr.ErrUnauthorized)
 			c.Abort()
 			return
 		}
+
 		c.Set(userIDKey, uid)
 		c.Next()
 	}
 }
 
-func UserID(c *gin.Context) int64 { return c.GetInt64(userIDKey) }
+func UserID(c *gin.Context) int64 {
+	return c.GetInt64(userIDKey)
+}
 
 // errors
 var statusByKind = map[apperr.Kind]int{
@@ -66,12 +70,16 @@ func ErrorHandler() gin.HandlerFunc {
 		if len(c.Errors) == 0 || c.Writer.Written() {
 			return
 		}
+
 		err := c.Errors.Last().Err
 
 		var ae *apperr.Error
 		if errors.As(err, &ae) {
 			if status, ok := statusByKind[ae.Kind]; ok {
-				c.JSON(status, gin.H{"error": gin.H{"code": ae.Code, "message": ae.Message}})
+				c.JSON(status, gin.H{"error": gin.H{
+					"code":    ae.Code,
+					"message": ae.Message,
+				}})
 				return
 			}
 		}
@@ -81,7 +89,10 @@ func ErrorHandler() gin.HandlerFunc {
 		}
 
 		slog.ErrorContext(c.Request.Context(), "request failed", "err", err.Error())
-		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "internal", "message": "internal error"}})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{
+			"code":    "internal",
+			"message": "internal error",
+		}})
 	}
 }
 
@@ -89,6 +100,7 @@ func abortIfClientGone(c *gin.Context, err error) bool {
 	if !errors.Is(c.Request.Context().Err(), context.Canceled) || !errors.Is(err, context.Canceled) {
 		return false
 	}
+
 	slog.Debug("client canceled request", "path", c.FullPath())
 	c.AbortWithStatus(statusClientClosedRequest)
 	return true
@@ -101,6 +113,7 @@ func Invalid(c *gin.Context, err error) {
 		f := ve[0]
 		msg = strings.ToLower(f.Field()) + " is invalid (" + f.Tag() + ")"
 	}
+
 	_ = c.Error(apperr.New(apperr.KindInvalid, "invalid_request", msg))
 }
 
@@ -121,12 +134,14 @@ func bind(c *gin.Context, req any, fn func(any) error) bool {
 		Invalid(c, err)
 		return false
 	}
+
 	if v, ok := req.(Validator); ok {
 		if err := v.Validate(); err != nil {
 			_ = c.Error(err)
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -136,6 +151,7 @@ func ParamID(c *gin.Context, name string) (int64, bool) {
 		_ = c.Error(apperr.New(apperr.KindInvalid, "invalid_request", "invalid "+name))
 		return 0, false
 	}
+
 	return id, true
 }
 
@@ -146,6 +162,7 @@ func Audit(sink audit.Sink) gin.HandlerFunc {
 		if c.Request.URL.Path == "/healthz" {
 			return
 		}
+
 		start := time.Now()
 		id := rand.Text()
 		c.Header("X-Request-ID", id)
@@ -169,14 +186,17 @@ func captureBody(c *gin.Context) string {
 	if r.ContentLength == 0 {
 		return ""
 	}
+
 	if r.ContentLength < 0 || r.ContentLength > maxAuditBody {
 		return "[not logged]"
 	}
+
 	raw, err := io.ReadAll(r.Body)
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	if err != nil {
 		return "[not logged]"
 	}
+
 	return audit.Body(c.ContentType(), raw)
 }
 
@@ -188,6 +208,7 @@ func Metrics() gin.HandlerFunc {
 		if route == "" {
 			route = "unknown" // 404: чужие пути не плодят ряды
 		}
+
 		metrics.HTTPRequests.WithLabelValues(c.Request.Method, route, strconv.Itoa(c.Writer.Status())).Inc()
 		metrics.HTTPDuration.WithLabelValues(c.Request.Method, route).Observe(time.Since(start).Seconds())
 	}

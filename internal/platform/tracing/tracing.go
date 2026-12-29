@@ -56,6 +56,7 @@ func Continue(ctx context.Context, traceParent, name string) (context.Context, f
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
 		}
+
 		span.End()
 	}
 }

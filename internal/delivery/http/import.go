@@ -26,8 +26,13 @@ type ImportHandler struct {
 func toImportResponse(r model.ImportResult) schema.ImportResponse {
 	errs := make([]schema.ImportRowError, 0, len(r.Errors))
 	for _, e := range r.Errors {
-		errs = append(errs, schema.ImportRowError{Line: e.Line, Code: e.Code, Message: e.Message})
+		errs = append(errs, schema.ImportRowError{
+			Line:    e.Line,
+			Code:    e.Code,
+			Message: e.Message,
+		})
 	}
+
 	return schema.ImportResponse{
 		TotalRows:  r.TotalRows,
 		Imported:   r.Imported,
@@ -48,9 +53,11 @@ func (h *ImportHandler) Import(c *gin.Context) {
 			_ = c.Error(apperr.ErrFileTooLarge)
 			return
 		}
+
 		_ = c.Error(apperr.ErrFileRequired)
 		return
 	}
+
 	f, err := fh.Open()
 	if err != nil {
 		_ = c.Error(err)
@@ -63,5 +70,6 @@ func (h *ImportHandler) Import(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+
 	c.JSON(http.StatusOK, toImportResponse(res))
 }

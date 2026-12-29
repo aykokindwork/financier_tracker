@@ -16,7 +16,9 @@ type AuditRepo interface {
 
 type AuditStore struct{ repo AuditRepo }
 
-func NewAuditStore(repo AuditRepo) *AuditStore { return &AuditStore{repo: repo} }
+func NewAuditStore(repo AuditRepo) *AuditStore {
+	return &AuditStore{repo: repo}
+}
 
 func (s *AuditStore) Handle(ctx context.Context, m kafkax.Message) error {
 	var rec audit.Record
@@ -24,6 +26,7 @@ func (s *AuditStore) Handle(ctx context.Context, m kafkax.Message) error {
 		slog.Warn("skip bad audit message", "err", err)
 		return nil
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	return s.repo.Save(ctx, rec) // ошибка: consumer повторит

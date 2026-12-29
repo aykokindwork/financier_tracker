@@ -21,7 +21,12 @@ type AccountService interface {
 type AccountHandler struct{ svc AccountService }
 
 func toAccountResponse(a model.Account) schema.AccountResponse {
-	return schema.AccountResponse{ID: a.ID, Name: a.Name, Currency: a.Currency, CreatedAt: a.CreatedAt}
+	return schema.AccountResponse{
+		ID:        a.ID,
+		Name:      a.Name,
+		Currency:  a.Currency,
+		CreatedAt: a.CreatedAt,
+	}
 }
 
 func (h *AccountHandler) Create(c *gin.Context) {
@@ -35,6 +40,7 @@ func (h *AccountHandler) Create(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+
 	c.JSON(http.StatusCreated, toAccountResponse(a))
 }
 
@@ -44,10 +50,12 @@ func (h *AccountHandler) List(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+
 	out := make([]schema.AccountResponse, 0, len(list)) // не nil, чтобы вернулся [], а не null
 	for _, a := range list {
 		out = append(out, toAccountResponse(a))
 	}
+
 	c.JSON(http.StatusOK, out)
 }
 
@@ -57,10 +65,12 @@ func (h *AccountHandler) Get(c *gin.Context) {
 		httpx.Invalid(c, errors.New("invalid id"))
 		return
 	}
+
 	a, err := h.svc.Get(c.Request.Context(), httpx.UserID(c), id)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
+
 	c.JSON(http.StatusOK, toAccountResponse(a))
 }

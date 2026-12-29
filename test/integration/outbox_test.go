@@ -24,6 +24,7 @@ func TestOutboxDB_OneEventPerTransaction(t *testing.T) {
 		r := e.call(t, "POST", "/transactions", u.token, idem("k-1"), txBody(u, 100))
 		require.Equal(t, http.StatusCreated, r.status, string(r.body))
 	}
+
 	require.EqualValues(t, 1, e.countEvents(t))
 
 	file := csvOf(importRows(3))

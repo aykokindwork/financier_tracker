@@ -23,15 +23,21 @@ func (c *Consumer) Run(ctx context.Context, handle func(context.Context, Message
 		if ctx.Err() != nil {
 			return
 		}
+
 		if err != nil {
 			slog.Error("kafka fetch", "err", err)
 			if !sleep(ctx) {
 				return
 			}
+
 			continue
 		}
 
-		msg := Message{Key: m.Key, Value: m.Value, Headers: map[string]string{}}
+		msg := Message{
+			Key:     m.Key,
+			Value:   m.Value,
+			Headers: map[string]string{},
+		}
 		for _, h := range m.Headers {
 			msg.Headers[h.Key] = string(h.Value)
 		}
@@ -45,6 +51,7 @@ func (c *Consumer) Run(ctx context.Context, handle func(context.Context, Message
 				return
 			}
 		}
+
 		end(nil) // закрываем спан как успешный
 		// Конец трейсинга
 
@@ -54,7 +61,9 @@ func (c *Consumer) Run(ctx context.Context, handle func(context.Context, Message
 	}
 }
 
-func (c *Consumer) Close() error { return c.r.Close() }
+func (c *Consumer) Close() error {
+	return c.r.Close()
+}
 
 func sleep(ctx context.Context) bool {
 	select {

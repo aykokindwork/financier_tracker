@@ -20,10 +20,16 @@ func (h *RateHandler) Get(c *gin.Context) {
 	if !httpx.BindQuery(c, &q) {
 		return
 	}
+
 	rate, err := h.rates.Rate(c.Request.Context(), q.From, q.To)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"from": q.From, "to": q.To, "rate": rate})
+
+	c.JSON(http.StatusOK, gin.H{
+		"from": q.From,
+		"to":   q.To,
+		"rate": rate,
+	})
 }

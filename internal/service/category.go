@@ -15,17 +15,29 @@ type CategoryRepo interface {
 
 type CategoryService struct{ repo CategoryRepo }
 
-func NewCategoryService(repo CategoryRepo) *CategoryService { return &CategoryService{repo: repo} }
+func NewCategoryService(repo CategoryRepo) *CategoryService {
+	return &CategoryService{repo: repo}
+}
 
-func (s *CategoryService) Create(ctx context.Context, userID int64, name, kind string) (model.Category, error) {
+func (s *CategoryService) Create(
+	ctx context.Context,
+	userID int64,
+	name, kind string,
+) (model.Category, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return model.Category{}, apperr.ErrInvalidName
 	}
-	c := model.Category{UserID: userID, Name: name, Kind: kind}
+
+	c := model.Category{
+		UserID: userID,
+		Name:   name,
+		Kind:   kind,
+	}
 	if err := s.repo.Create(ctx, &c); err != nil {
 		return model.Category{}, err
 	}
+
 	return c, nil
 }
 

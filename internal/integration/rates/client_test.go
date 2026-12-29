@@ -39,6 +39,7 @@ func TestClientRetries(t *testing.T) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
+
 		fmt.Fprint(w, `{"rate":"1.00"}`)
 	}))
 	defer srv.Close()
