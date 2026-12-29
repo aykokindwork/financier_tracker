@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -45,13 +45,13 @@ func run() error {
 
 	closeLog, err := logx.Setup(cfg.LogFile)
 	if err != nil {
-		log.Fatalf("logs: %v", err)
+		return fmt.Errorf("logs: %w", err)
 	}
 	defer closeLog()
 
 	shutdownTracing, err := tracing.Setup(context.Background(), cfg.OTLPEndpoint, "finance-api")
 	if err != nil {
-		log.Fatalf("tracing: %v", err)
+		return fmt.Errorf("tracing: %w", err)
 	}
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

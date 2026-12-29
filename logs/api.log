@@ -1,5 +1,0 @@
-{"@timestamp":"2026-12-28T19:50:58.8054689+05:00","level":"INFO","message":"http request","method":"POST","route":"/auth/login","status":200,"duration_ms":90,"trace_id":"394d5612d0eb675cb9c3d8351469b148"}
-{"@timestamp":"2026-12-28T19:51:10.3230904+05:00","level":"INFO","message":"http request","method":"GET","route":"/accounts","status":200,"duration_ms":4,"trace_id":"69c36171b4de83cc87a22b2a8e3d4cf6"}
-{"@timestamp":"2026-12-28T19:51:10.46247+05:00","level":"INFO","message":"http request","method":"GET","route":"/categories","status":200,"duration_ms":3,"trace_id":"eae012e902816a43c94e7f16faca2258"}
-{"@timestamp":"2026-12-28T19:51:19.005475+05:00","level":"INFO","message":"http request","method":"POST","route":"/transactions","status":201,"duration_ms":40,"trace_id":"459daafb4ad106fe394ca2a3e5cdbc15"}
-{"@timestamp":"2026-12-28T19:56:31.9185917+05:00","level":"INFO","message":"http request","method":"POST","route":"/transactions","status":201,"duration_ms":10,"trace_id":"0d578e4b995ddf0b7276470dc15eefb8"}
