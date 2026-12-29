@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
-	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 )
 
 type AggregateRepo interface {

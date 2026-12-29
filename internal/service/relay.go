@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
-	"github.com/aykokindwork/financier_tracker/internal/platform/kafkax"
-	"github.com/aykokindwork/financier_tracker/internal/platform/tracing"
+	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
+	"github.com/aykokindwork/financier_tracker/internal/platform/observability/tracing"
 )
 
 const relayBatch = 100

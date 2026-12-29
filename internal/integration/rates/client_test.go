@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/stretchr/testify/require"
 )
 

@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/postgres"
+	"github.com/aykokindwork/financier_tracker/internal/platform/storage/postgres"
 )
 
 // OpenTestDB подключается к TEST_DB_DSN, накатывает миграции и очищает таблицы.

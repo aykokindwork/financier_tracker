@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/audit"
+	"github.com/aykokindwork/financier_tracker/internal/platform/web/audit"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"

@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
-	"github.com/aykokindwork/financier_tracker/internal/platform/httpx"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
 	"github.com/aykokindwork/financier_tracker/internal/schema"
 	"github.com/gin-gonic/gin"
 )

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
 type CreateAccountRequest struct {

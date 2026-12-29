@@ -9,9 +9,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
-	"github.com/aykokindwork/financier_tracker/internal/platform/breaker"
-	"github.com/aykokindwork/financier_tracker/internal/platform/metrics"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/breaker"
+	"github.com/aykokindwork/financier_tracker/internal/platform/observability/metrics"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 

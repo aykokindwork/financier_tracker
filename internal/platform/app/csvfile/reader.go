@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
 // Reader читает CSV потоком: по одной записи, без загрузки файла в память.

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
-	"github.com/aykokindwork/financier_tracker/internal/platform/tracing"
+	"github.com/aykokindwork/financier_tracker/internal/platform/observability/tracing"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
