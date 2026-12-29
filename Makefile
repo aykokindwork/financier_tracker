@@ -1,4 +1,5 @@
-include .env
+# Минус: не падать, если .env нет (например, в CI).
+-include .env
 export
 
 MIGRATIONS_DIR = migrations
@@ -8,7 +9,7 @@ KAFKA_ADDR = --bootstrap-server localhost:9092
 
 .PHONY: up down run \
 	migrate-new migrate-up migrate-down migrate-status \
-	vet test cover test-db test-integration test-stress check check-all \
+	lint vet test cover test-db test-integration test-stress check check-all \
 	gen-csv seed explain
 
 up:
@@ -54,6 +55,10 @@ migrate-status:
 	goose -dir $(MIGRATIONS_DIR) postgres "$(DB_DSN)" status
 
 # --- Checks & Tests ---
+# установка: https://golangci-lint.run/docs/welcome/install/
+lint:
+	golangci-lint run ./...
+
 vet:
 	go vet ./...
 	go vet -tags=integration ./...

@@ -47,7 +47,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("logs: %w", err)
 	}
-	defer closeLog()
+	defer func() { _ = closeLog() }()
 
 	shutdownTracing, err := tracing.Setup(context.Background(), cfg.OTLPEndpoint, "finance-api")
 	if err != nil {
@@ -84,7 +84,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer mongoClient.Disconnect(context.Background())
+	defer func() { _ = mongoClient.Disconnect(context.Background()) }()
 
 	auditConsumer := kafkax.NewConsumer(cfg.KafkaBrokers, "http.audit", "audit-writer")
 	defer auditConsumer.Close()

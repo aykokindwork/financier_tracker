@@ -10,6 +10,7 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
     make run
 
 ## Проверки
+    make lint             # golangci-lint
     make check            # go vet + unit-тесты с -race (без БД)
     make test-integration # интеграционные тесты на настоящем Postgres (БД finance_test)
     make test-stress      # 20 повторов тестов на параллельные запросы
