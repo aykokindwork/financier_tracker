@@ -41,6 +41,7 @@ func (c *Client) Rate(ctx context.Context, from, to string) (string, error) {
 		metrics.RateCalls.WithLabelValues("open").Inc()
 		return "", fmt.Errorf("%w: circuit open", apperr.ErrRateUnavailable)
 	}
+
 	rate, retryable, err := c.withRetry(ctx, from, to)
 	switch {
 	case ctx.Err() != nil:
@@ -56,11 +57,13 @@ func (c *Client) Rate(ctx context.Context, from, to string) (string, error) {
 	if err != nil {
 		result = "error"
 	}
+
 	metrics.RateCalls.WithLabelValues(result).Inc()
 
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", apperr.ErrRateUnavailable, err)
 	}
+
 	return rate, nil
 }
 
@@ -70,6 +73,7 @@ func (c *Client) withRetry(ctx context.Context, from, to string) (string, bool, 
 		if err == nil || !retryable || attempt == c.attempts {
 			return rate, retryable, err
 		}
+
 		d := c.backoff << (attempt - 1) // 100, 200, ...
 		select {
 		case <-ctx.Done():
@@ -81,11 +85,15 @@ func (c *Client) withRetry(ctx context.Context, from, to string) (string, bool, 
 
 // fetch это одна попытка. Второй результат: есть ли смысл повторять.
 func (c *Client) fetch(ctx context.Context, from, to string) (string, bool, error) {
-	q := url.Values{"from": {from}, "to": {to}}
+	q := url.Values{
+		"from": {from},
+		"to":   {to},
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/rate?"+q.Encode(), nil)
 	if err != nil {
 		return "", false, err
 	}
+
 	res, err := c.http.Do(req)
 	if err != nil {
 		return "", true, err
@@ -95,11 +103,13 @@ func (c *Client) fetch(ctx context.Context, from, to string) (string, bool, erro
 		retry := res.StatusCode >= 500 || res.StatusCode == http.StatusTooManyRequests
 		return "", retry, fmt.Errorf("status %d", res.StatusCode)
 	}
+
 	var body struct {
 		Rate string `json:"rate"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 		return "", true, err
 	}
+
 	return body.Rate, false, nil
 }

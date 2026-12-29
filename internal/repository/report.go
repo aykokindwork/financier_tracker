@@ -18,7 +18,11 @@ func NewReportRepository(db *gorm.DB) *ReportRepository {
 	}
 }
 
-func (r *ReportRepository) ByCategory(ctx context.Context, userID int64, f model.ReportFilter) ([]model.CategoryTotal, error) {
+func (r *ReportRepository) ByCategory(
+	ctx context.Context,
+	userID int64,
+	f model.ReportFilter,
+) ([]model.CategoryTotal, error) {
 	q := r.db.WithContext(ctx).Table("transactions AS t").
 		Select("t.category_id, c.name AS category, t.kind, a.currency, SUM(t.amount)::bigint AS total, COUNT(*) AS count").
 		Joins("JOIN accounts a ON a.id = t.account_id").
@@ -39,7 +43,11 @@ func (r *ReportRepository) ByCategory(ctx context.Context, userID int64, f model
 	return out, err
 }
 
-func (r *ReportRepository) Monthly(ctx context.Context, userID int64, month time.Time) ([]model.CategoryTotal, error) {
+func (r *ReportRepository) Monthly(
+	ctx context.Context,
+	userID int64,
+	month time.Time,
+) ([]model.CategoryTotal, error) {
 	var out []model.CategoryTotal
 	err := r.db.WithContext(ctx).Table("monthly_totals AS m").
 		Select("m.category_id, c.name AS category, c.kind, m.currency, m.total, m.count").

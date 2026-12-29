@@ -17,6 +17,7 @@ func (h traceHandler) Handle(ctx context.Context, r slog.Record) error {
 	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
 		r.AddAttrs(slog.String("trace_id", sc.TraceID().String()))
 	}
+
 	return h.Handler.Handle(ctx, r)
 }
 
@@ -39,6 +40,7 @@ func New(w io.Writer) *slog.Logger {
 					a.Key = "message"
 				}
 			}
+
 			return a
 		},
 	}
@@ -50,10 +52,12 @@ func Setup(path string) (func() error, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
+
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return nil, err
 	}
+
 	slog.SetDefault(New(io.MultiWriter(os.Stdout, f)))
 	return f.Close, nil
 }

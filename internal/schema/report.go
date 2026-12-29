@@ -15,6 +15,7 @@ func (q *ReportQuery) Validate() error {
 	if q.From != nil && q.To != nil && q.From.After(*q.To) {
 		return apperr.ErrInvalidPeriod
 	}
+
 	return nil
 }
 

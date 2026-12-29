@@ -21,7 +21,10 @@ type AsyncSink struct {
 }
 
 func NewAsyncSink(pub Publisher, size int) *AsyncSink {
-	return &AsyncSink{queue: make(chan Record, size), pub: pub}
+	return &AsyncSink{
+		queue: make(chan Record, size),
+		pub:   pub,
+	}
 }
 
 // Save никогда не ждёт: нет места, значит запись теряем.
@@ -44,6 +47,7 @@ func (s *AsyncSink) Run(ctx context.Context) {
 					return // Kafka недоступна, выключение не держим
 				}
 			}
+
 			return
 		}
 	}
@@ -55,19 +59,26 @@ func (s *AsyncSink) send(first Record) error {
 	for len(batch) < 100 && len(s.queue) > 0 {
 		batch = append(batch, <-s.queue)
 	}
+
 	msgs := make([]kafkax.Message, 0, len(batch))
 	for _, r := range batch {
 		value, err := json.Marshal(r)
 		if err != nil {
 			return err
 		}
-		msgs = append(msgs, kafkax.Message{Key: []byte(r.RequestID), Value: value})
+
+		msgs = append(msgs, kafkax.Message{
+			Key:   []byte(r.RequestID),
+			Value: value,
+		})
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	err := s.pub.Publish(ctx, msgs)
 	if err != nil {
 		slog.Error("audit publish", "err", err, "lost", len(msgs))
 	}
+
 	return err
 }

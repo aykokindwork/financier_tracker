@@ -15,6 +15,7 @@ func Open(ctx context.Context, dsn string) (*gorm.DB, *sql.DB, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("gorm open: %w", err)
 	}
+
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, nil, err
@@ -30,5 +31,6 @@ func Open(ctx context.Context, dsn string) (*gorm.DB, *sql.DB, error) {
 		_ = sqlDB.Close()
 		return nil, nil, fmt.Errorf("ping db: %w", err)
 	}
+
 	return db, sqlDB, nil
 }

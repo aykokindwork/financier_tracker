@@ -28,7 +28,11 @@ func newTopic(t *testing.T) string {
 	conn, err := kafka.Dial("tcp", kafkaAddr)
 	require.NoError(t, err, "нужен make up")
 	topic := fmt.Sprintf("test-%d", time.Now().UnixNano())
-	require.NoError(t, conn.CreateTopics(kafka.TopicConfig{Topic: topic, NumPartitions: 1, ReplicationFactor: 1}))
+	require.NoError(t, conn.CreateTopics(kafka.TopicConfig{
+		Topic:             topic,
+		NumPartitions:     1,
+		ReplicationFactor: 1,
+	}))
 	t.Cleanup(func() {
 		_ = conn.DeleteTopics(topic)
 		_ = conn.Close()
@@ -38,10 +42,12 @@ func newTopic(t *testing.T) string {
 		if err != nil || len(p) != 1 {
 			return false
 		}
+
 		l, err := kafka.DialLeader(context.Background(), "tcp", kafkaAddr, topic, 0)
 		if err != nil {
 			return false
 		}
+
 		_ = l.Close()
 		return true
 	}, 10*time.Second, 100*time.Millisecond)
@@ -112,7 +118,10 @@ func TestPipelineDB_AuditToMongo(t *testing.T) {
 	}()
 
 	r := e.call(t, "POST", "/auth/register", "", nil,
-		map[string]any{"email": "audit@b.com", "password": "very-secret-123"})
+		map[string]any{
+			"email":    "audit@b.com",
+			"password": "very-secret-123",
+		})
 	require.Equal(t, http.StatusCreated, r.status, string(r.body))
 	id := r.header.Get("X-Request-ID")
 	require.NotEmpty(t, id)

@@ -33,7 +33,9 @@ func NewAuthService(repo UserRepo, secret string, ttl time.Duration) *AuthServic
 	}
 }
 
-func normalizeEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+func normalizeEmail(s string) string {
+	return strings.ToLower(strings.TrimSpace(s))
+}
 
 func (s *AuthService) Register(ctx context.Context, email, password string) (model.User, error) {
 	if len(password) > 72 {
@@ -44,10 +46,15 @@ func (s *AuthService) Register(ctx context.Context, email, password string) (mod
 	if err != nil {
 		return model.User{}, err
 	}
-	u := model.User{Email: normalizeEmail(email), PasswordHash: string(hash)}
+
+	u := model.User{
+		Email:        normalizeEmail(email),
+		PasswordHash: string(hash),
+	}
 	if err := s.repo.Create(ctx, &u); err != nil {
 		return model.User{}, err
 	}
+
 	return u, nil
 }
 
@@ -57,11 +64,14 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 		if errors.Is(err, apperr.ErrNotFound) {
 			return "", apperr.ErrInvalidCredentials
 		}
+
 		return "", err
 	}
+
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
 		return "", apperr.ErrInvalidCredentials
 	}
+
 	return s.issueToken(u.ID)
 }
 
@@ -84,9 +94,11 @@ func (s *AuthService) ParseToken(token string) (int64, error) {
 	if err != nil || !t.Valid {
 		return 0, apperr.ErrInvalidCredentials
 	}
+
 	id, err := strconv.ParseInt(claims.Subject, 10, 64)
 	if err != nil {
 		return 0, apperr.ErrInvalidCredentials
 	}
+
 	return id, nil
 }

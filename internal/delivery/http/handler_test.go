@@ -20,15 +20,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func init() { gin.SetMode(gin.TestMode) }
+func init() {
+	gin.SetMode(gin.TestMode)
+}
 
 type okPinger struct{}
 
-func (okPinger) PingContext(context.Context) error { return nil }
+func (okPinger) PingContext(context.Context) error {
+	return nil
+}
 
 type failPinger struct{}
 
-func (failPinger) PingContext(context.Context) error { return errors.New("down") }
+func (failPinger) PingContext(context.Context) error {
+	return errors.New("down")
+}
 
 type fakeAuth struct {
 	registerErr error
@@ -39,13 +45,18 @@ func (f fakeAuth) Register(_ context.Context, email, _ string) (model.User, erro
 	if f.registerErr != nil {
 		return model.User{}, f.registerErr
 	}
-	return model.User{ID: 1, Email: email}, nil
+
+	return model.User{
+		ID:    1,
+		Email: email,
+	}, nil
 }
 
 func (f fakeAuth) Login(context.Context, string, string) (string, error) {
 	if f.loginErr != nil {
 		return "", f.loginErr
 	}
+
 	return "good", nil
 }
 
@@ -53,6 +64,7 @@ func (fakeAuth) ParseToken(token string) (int64, error) {
 	if token == "good" {
 		return 42, nil
 	}
+
 	return 0, apperr.ErrInvalidCredentials
 }
 
@@ -87,6 +99,7 @@ func do(h http.Handler, method, path, body, authHeader string) *httptest.Respons
 	if authHeader != "" {
 		req.Header.Set("Authorization", authHeader)
 	}
+
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
@@ -126,6 +139,7 @@ func TestRegister_ErrorMapping(t *testing.T) {
 			if tc.code != "" {
 				require.Equal(t, tc.code, errCode(t, rec))
 			}
+
 			require.NotContains(t, rec.Body.String(), "password=secret") // внутренности не утекают
 			require.NotContains(t, rec.Body.String(), "password_hash")
 		})
@@ -236,7 +250,12 @@ func TestImport_FileTooLarge(t *testing.T) {
 
 	svc := &stubImport{}
 	r := httpx.NewEngine()
-	Register(r, Handler{DB: okPinger{}, Auth: fakeAuth{}, Import: svc, ImportMaxBytes: 1024})
+	Register(r, Handler{
+		DB:             okPinger{},
+		Auth:           fakeAuth{},
+		Import:         svc,
+		ImportMaxBytes: 1024,
+	})
 
 	req := httptest.NewRequest(http.MethodPost, "/transactions/import", &body)
 	req.Header.Set("Content-Type", w.FormDataContentType())

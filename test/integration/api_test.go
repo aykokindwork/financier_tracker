@@ -75,7 +75,10 @@ func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 
 	srv := httptest.NewServer(engine)
 	t.Cleanup(srv.Close)
-	return &env{srv: srv, db: gdb}
+	return &env{
+		srv: srv,
+		db:  gdb,
+	}
 }
 
 // doRequest без require: его можно звать из горутин (FailNow из чужой горутины недопустим).
@@ -86,26 +89,35 @@ func (e *env) doRequest(method, path, token string, headers map[string]string, b
 		if err != nil {
 			return resp{}, err
 		}
+
 		rdr = bytes.NewReader(b)
 	}
+
 	req, err := http.NewRequest(method, e.srv.URL+path, rdr)
 	if err != nil {
 		return resp{}, err
 	}
+
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return resp{}, err
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(res.Body)
-	return resp{status: res.StatusCode, header: res.Header, body: b}, err
+	return resp{
+		status: res.StatusCode,
+		header: res.Header,
+		body:   b,
+	}, err
 }
 
 func (e *env) call(t *testing.T, method, path, token string, headers map[string]string, body any) resp {
@@ -124,7 +136,10 @@ func decode[T any](t *testing.T, b []byte) T {
 
 func (e *env) newUser(t *testing.T, email string) user {
 	t.Helper()
-	creds := map[string]any{"email": email, "password": "password123"}
+	creds := map[string]any{
+		"email":    email,
+		"password": "password123",
+	}
 
 	r := e.call(t, "POST", "/auth/register", "", nil, creds)
 	require.Equal(t, http.StatusCreated, r.status, string(r.body))
@@ -134,15 +149,25 @@ func (e *env) newUser(t *testing.T, email string) user {
 		AccessToken string `json:"access_token"`
 	}](t, r.body).AccessToken
 
-	r = e.call(t, "POST", "/accounts", token, nil, map[string]any{"name": "Card", "currency": "USD"})
+	r = e.call(t, "POST", "/accounts", token, nil, map[string]any{
+		"name":     "Card",
+		"currency": "USD",
+	})
 	require.Equal(t, http.StatusCreated, r.status, string(r.body))
 	acc := decode[txResp](t, r.body)
 
-	r = e.call(t, "POST", "/categories", token, nil, map[string]any{"name": "Food", "kind": "expense"})
+	r = e.call(t, "POST", "/categories", token, nil, map[string]any{
+		"name": "Food",
+		"kind": "expense",
+	})
 	require.Equal(t, http.StatusCreated, r.status, string(r.body))
 	cat := decode[txResp](t, r.body)
 
-	return user{token: token, accountID: acc.ID, categoryID: cat.ID}
+	return user{
+		token:      token,
+		accountID:  acc.ID,
+		categoryID: cat.ID,
+	}
 }
 
 func txBody(u user, amount int64) map[string]any {
@@ -155,7 +180,9 @@ func txBody(u user, amount int64) map[string]any {
 	}
 }
 
-func idem(key string) map[string]string { return map[string]string{"Idempotency-Key": key} }
+func idem(key string) map[string]string {
+	return map[string]string{"Idempotency-Key": key}
+}
 
 func (e *env) countByKey(t *testing.T, key string) int64 {
 	t.Helper()
@@ -178,6 +205,7 @@ func runConcurrently(n int, fn func(i int) (resp, error)) ([]resp, []error) {
 			results[i], errs[i] = fn(i) // каждая горутина пишет только в свою ячейку
 		}(i)
 	}
+
 	close(start)
 	wg.Wait()
 	return results, errs
@@ -245,8 +273,10 @@ func TestIdempotency_ConcurrentSameKey(t *testing.T) {
 		} else {
 			created++
 		}
+
 		ids[decode[txResp](t, results[i].body).ID] = struct{}{}
 	}
+
 	require.Equal(t, 1, created, "ровно один запрос создаёт запись")
 	require.Equal(t, n-1, replayed)
 	require.Len(t, ids, 1, "все получают один и тот же id")
@@ -275,6 +305,7 @@ func TestIdempotency_ConcurrentSameKeyDifferentBodies(t *testing.T) {
 			t.Fatalf("unexpected status %d: %s", results[i].status, results[i].body)
 		}
 	}
+
 	require.Equal(t, 1, created)
 	require.Equal(t, n-1, reused)
 	require.EqualValues(t, 1, e.countByKey(t, "concurrent-2"))
@@ -296,6 +327,7 @@ func TestIdempotency_ConcurrentDifferentKeys(t *testing.T) {
 		require.Empty(t, results[i].header.Get("Idempotent-Replayed"))
 		ids[decode[txResp](t, results[i].body).ID] = struct{}{}
 	}
+
 	require.Len(t, ids, n, "разные ключи дают разные записи, ничего не потерялось")
 }
 
@@ -317,7 +349,11 @@ func TestOwnership_SQLFiltersByUser(t *testing.T) {
 
 	// B не может писать в чужой счёт
 	r = e.call(t, "POST", "/transactions", b.token, idem("own-2"),
-		map[string]any{"account_id": a.accountID, "category_id": b.categoryID, "amount": 100})
+		map[string]any{
+			"account_id":  a.accountID,
+			"category_id": b.categoryID,
+			"amount":      100,
+		})
 	require.Equal(t, http.StatusNotFound, r.status)
 	require.Equal(t, "account_not_found", decode[errResp](t, r.body).Error.Code)
 

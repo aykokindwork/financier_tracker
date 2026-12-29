@@ -33,6 +33,7 @@ func Load() (Config, error) {
 	if cfg.DBDSN == "" {
 		return Config{}, fmt.Errorf("DB_DSN is required")
 	}
+
 	if len(cfg.JWTSecret) < 16 {
 		return Config{}, fmt.Errorf("JWT_SECRET is required (min 16 chars)")
 	}
@@ -43,6 +44,7 @@ func Load() (Config, error) {
 		if err != nil || n <= 0 {
 			return Config{}, fmt.Errorf("IMPORT_MAX_BYTES must be a positive integer")
 		}
+
 		cfg.ImportMaxBytes = n
 	}
 
@@ -52,6 +54,7 @@ func Load() (Config, error) {
 		if err != nil || n < 1 || n > 16 {
 			return Config{}, fmt.Errorf("IMPORT_WORKERS must be an integer from 1 to 16")
 		}
+
 		cfg.ImportWorkers = n
 	}
 
@@ -73,5 +76,6 @@ func getenv(k, def string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
 	}
+
 	return def
 }

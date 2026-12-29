@@ -9,7 +9,9 @@ import (
 
 type AggregateRepository struct{ db *gorm.DB }
 
-func NewAggregateRepository(db *gorm.DB) *AggregateRepository { return &AggregateRepository{db: db} }
+func NewAggregateRepository(db *gorm.DB) *AggregateRepository {
+	return &AggregateRepository{db: db}
+}
 
 func (r *AggregateRepository) Apply(ctx context.Context, eventID int64, ev model.TransactionCreated) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -17,6 +19,7 @@ func (r *AggregateRepository) Apply(ctx context.Context, eventID int64, ev model
 		if res.Error != nil || res.RowsAffected == 0 {
 			return res.Error
 		}
+
 		return tx.Exec(`INSERT INTO monthly_totals (user_id, month, category_id, currency, total, count)
 			SELECT ?, date_trunc('month', ?::timestamptz AT TIME ZONE 'UTC')::date, ?, currency, ?, 1
 			FROM accounts WHERE id = ?

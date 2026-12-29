@@ -44,7 +44,10 @@ func TestRelayDB_SkipLockedAndRetry(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	var second []model.OutboxEvent
-	n, err := repo.ProcessBatch(ctx, 20, func(ev []model.OutboxEvent) error { second = ev; return nil })
+	n, err := repo.ProcessBatch(ctx, 20, func(ev []model.OutboxEvent) error {
+		second = ev
+		return nil
+	})
 	require.NoError(t, err) // не ждал чужую блокировку
 	require.Equal(t, 10, n)
 	require.Greater(t, second[0].ID, first[9].ID)

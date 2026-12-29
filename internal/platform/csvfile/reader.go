@@ -25,11 +25,14 @@ func NewReader(src io.Reader) (*Reader, error) {
 		if errors.Is(err, io.EOF) || errors.As(err, &pe) {
 			return nil, fmt.Errorf("read header: %v: %w", err, apperr.ErrCSVInvalidHeader)
 		}
+
 		return nil, err
 	}
+
 	if err := ValidateHeader(header); err != nil {
 		return nil, err
 	}
+
 	return &Reader{r: r}, nil
 }
 
@@ -48,6 +51,7 @@ func (rd *Reader) Next() (Row, int, error) {
 		if errors.As(err, &pe) {
 			return Row{}, pe.StartLine, apperr.ErrRowMalformed
 		}
+
 		return Row{}, 0, err
 	}
 

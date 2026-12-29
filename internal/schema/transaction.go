@@ -38,10 +38,12 @@ func (q *ListTransactionsQuery) Validate() error {
 		if q.Offset > 0 {
 			return apperr.ErrCursorWithOffset
 		}
+
 		after, err := decodeCursor(q.Cursor)
 		if err != nil {
 			return err
 		}
+
 		q.After = after
 	}
 
@@ -59,19 +61,26 @@ func decodeCursor(s string) (*model.Cursor, error) {
 	if err != nil {
 		return nil, apperr.ErrInvalidCursor
 	}
+
 	ts, idStr, ok := strings.Cut(string(raw), "|")
 	if !ok {
 		return nil, apperr.ErrInvalidCursor
 	}
+
 	at, err := time.Parse(time.RFC3339Nano, ts)
 	if err != nil {
 		return nil, apperr.ErrInvalidCursor
 	}
+
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil || id <= 0 {
 		return nil, apperr.ErrInvalidCursor
 	}
-	return &model.Cursor{OccurredAt: at, ID: id}, nil
+
+	return &model.Cursor{
+		OccurredAt: at,
+		ID:         id,
+	}, nil
 }
 
 type TransactionResponse struct {

@@ -18,6 +18,7 @@ func (r *CreateAccountRequest) Validate() error {
 	if r.Name == "" {
 		return apperr.ErrInvalidName
 	}
+
 	return nil
 }
 

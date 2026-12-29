@@ -16,9 +16,11 @@ func ParseAmount(s string) (int64, error) {
 	if !isDigits(whole) {
 		return 0, apperr.ErrAmountFormat
 	}
+
 	if hasDot && (frac == "" || len(frac) > 2 || !isDigits(frac)) {
 		return 0, apperr.ErrAmountFormat
 	}
+
 	for len(frac) < 2 {
 		frac += "0"
 	}
@@ -33,6 +35,7 @@ func ParseAmount(s string) (int64, error) {
 	if total <= 0 {
 		return 0, apperr.ErrInvalidAmount
 	}
+
 	return total, nil
 }
 
@@ -41,10 +44,12 @@ func isDigits(s string) bool {
 	if s == "" {
 		return false
 	}
+
 	for i := 0; i < len(s); i++ {
 		if s[i] < '0' || s[i] > '9' {
 			return false
 		}
 	}
+
 	return true
 }

@@ -17,5 +17,6 @@ func (q *RateQuery) Validate() error {
 	if !currencyRe.MatchString(q.From) || !currencyRe.MatchString(q.To) {
 		return apperr.ErrInvalidRateQuery
 	}
+
 	return nil
 }

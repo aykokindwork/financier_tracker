@@ -21,6 +21,7 @@ func TestAsyncSinkDropsWhenFullAndDrains(t *testing.T) {
 	for range 5 {
 		s.Save(Record{RequestID: "x"}) // Run не запущен, очередь не разбирается
 	}
+
 	require.EqualValues(t, 3, s.dropped.Load())
 
 	ctx, cancel := context.WithCancel(context.Background())

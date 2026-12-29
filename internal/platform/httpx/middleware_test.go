@@ -65,7 +65,9 @@ func TestErrorHandlerStatusByKind(t *testing.T) {
 
 type fakeSink struct{ got []audit.Record }
 
-func (f *fakeSink) Save(r audit.Record) { f.got = append(f.got, r) }
+func (f *fakeSink) Save(r audit.Record) {
+	f.got = append(f.got, r)
+}
 
 func TestAuditMasksSecretsAndKeepsBody(t *testing.T) {
 	gin.SetMode(gin.TestMode)

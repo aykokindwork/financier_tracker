@@ -30,12 +30,21 @@ func NewProducer(brokers []string, topic string) *Producer {
 func (p *Producer) Publish(ctx context.Context, msgs []Message) error {
 	out := make([]kafka.Message, len(msgs))
 	for i, m := range msgs {
-		out[i] = kafka.Message{Key: m.Key, Value: m.Value}
+		out[i] = kafka.Message{
+			Key:   m.Key,
+			Value: m.Value,
+		}
 		for k, v := range m.Headers {
-			out[i].Headers = append(out[i].Headers, kafka.Header{Key: k, Value: []byte(v)})
+			out[i].Headers = append(out[i].Headers, kafka.Header{
+				Key:   k,
+				Value: []byte(v),
+			})
 		}
 	}
+
 	return p.w.WriteMessages(ctx, out...)
 }
 
-func (p *Producer) Close() error { return p.w.Close() }
+func (p *Producer) Close() error {
+	return p.w.Close()
+}

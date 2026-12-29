@@ -26,7 +26,12 @@ type Relay struct {
 	pub  Publisher
 }
 
-func NewRelay(repo OutboxRepo, pub Publisher) *Relay { return &Relay{repo: repo, pub: pub} }
+func NewRelay(repo OutboxRepo, pub Publisher) *Relay {
+	return &Relay{
+		repo: repo,
+		pub:  pub,
+	}
+}
 
 func (r *Relay) Run(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
@@ -38,9 +43,11 @@ func (r *Relay) Run(ctx context.Context) {
 		if err != nil && ctx.Err() == nil {
 			slog.Error("outbox relay", "err", err)
 		}
+
 		if n == relayBatch {
 			continue // есть ещё, не ждём
 		}
+
 		select {
 		case <-ctx.Done():
 			return
@@ -66,6 +73,7 @@ func (r *Relay) publish(ctx context.Context, events []model.OutboxEvent) error {
 			},
 		}
 	}
+
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	return r.pub.Publish(ctx, msgs)

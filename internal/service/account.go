@@ -16,17 +16,29 @@ type AccountRepo interface {
 
 type AccountService struct{ repo AccountRepo }
 
-func NewAccountService(repo AccountRepo) *AccountService { return &AccountService{repo: repo} }
+func NewAccountService(repo AccountRepo) *AccountService {
+	return &AccountService{repo: repo}
+}
 
-func (s *AccountService) Create(ctx context.Context, userID int64, name, currency string) (model.Account, error) {
+func (s *AccountService) Create(
+	ctx context.Context,
+	userID int64,
+	name, currency string,
+) (model.Account, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return model.Account{}, apperr.ErrInvalidName
 	}
-	a := model.Account{UserID: userID, Name: name, Currency: strings.ToUpper(currency)}
+
+	a := model.Account{
+		UserID:   userID,
+		Name:     name,
+		Currency: strings.ToUpper(currency),
+	}
 	if err := s.repo.Create(ctx, &a); err != nil {
 		return model.Account{}, err
 	}
+
 	return a, nil
 }
 

@@ -33,9 +33,11 @@ func (f *fakeImportRepo) CreateBatch(_ context.Context, txs []model.Transaction)
 			skipped = append(skipped, i)
 			continue
 		}
+
 		f.existing[*t.IdempotencyKey] = *t.RequestHash
 		inserted++
 	}
+
 	return inserted, skipped, nil
 }
 
@@ -48,6 +50,7 @@ func (f *fakeImportRepo) HashesByKeys(_ context.Context, _ int64, keys []string)
 			out[k] = h
 		}
 	}
+
 	return out, nil
 }
 
@@ -60,6 +63,7 @@ func (f *failingImportRepo) CreateBatch(ctx context.Context, _ []model.Transacti
 	if f.calls.Add(1) == 2 {
 		return 0, nil, io.ErrUnexpectedEOF
 	}
+
 	<-ctx.Done()
 	return 0, nil, ctx.Err()
 }
@@ -96,11 +100,15 @@ func TestImport_DBFailureStopsPipeline(t *testing.T) {
 
 type listAccounts []model.Account
 
-func (l listAccounts) ListByUserID(context.Context, int64) ([]model.Account, error) { return l, nil }
+func (l listAccounts) ListByUserID(context.Context, int64) ([]model.Account, error) {
+	return l, nil
+}
 
 type listCategories []model.Category
 
-func (l listCategories) ListByUserID(context.Context, int64) ([]model.Category, error) { return l, nil }
+func (l listCategories) ListByUserID(context.Context, int64) ([]model.Category, error) {
+	return l, nil
+}
 
 func newImportService(batchSize, workers int) (*ImportService, *fakeImportRepo) {
 	repo := &fakeImportRepo{existing: map[string]string{}}
@@ -252,7 +260,11 @@ func TestImport_StopsWhenContextIsCancelled(t *testing.T) {
 
 func TestNewRowError(t *testing.T) {
 	require.Equal(t,
-		model.ImportRowError{Line: 42, Code: "invalid_amount", Message: apperr.ErrAmountFormat.Message},
+		model.ImportRowError{
+			Line:    42,
+			Code:    "invalid_amount",
+			Message: apperr.ErrAmountFormat.Message,
+		},
 		newRowError(42, apperr.ErrAmountFormat))
 
 	wrapped := fmt.Errorf("row context: %w", apperr.ErrRowUnknownAccount)
@@ -275,6 +287,7 @@ func TestImport_ParallelMatchesSequential(t *testing.T) {
 			rows[i] = fmt.Sprintf("2026-12-20,Card,Food,%d,row %d", i%500+1, i)
 		}
 	}
+
 	seqSvc, _ := newImportService(100, 1)
 	parSvc, parRepo := newImportService(100, 8)
 

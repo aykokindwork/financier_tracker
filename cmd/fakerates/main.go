@@ -21,6 +21,7 @@ func main() {
 		if err != nil {
 			code = http.StatusOK
 		}
+
 		status.Store(int64(code))
 	})
 	http.HandleFunc("GET /rate", func(w http.ResponseWriter, r *http.Request) {
@@ -29,10 +30,12 @@ func main() {
 		case <-r.Context().Done():
 			return
 		}
+
 		if code := int(status.Load()); code != http.StatusOK {
 			w.WriteHeader(code)
 			return
 		}
+
 		fmt.Fprint(w, `{"rate":"512.30"}`)
 	})
 	log.Fatal(http.ListenAndServe("127.0.0.1:8090", nil))

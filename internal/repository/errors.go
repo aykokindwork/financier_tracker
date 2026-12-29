@@ -13,6 +13,7 @@ func mapCreateErr(err error) error {
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return apperr.ErrAlreadyExists
 	}
+
 	return err
 }
 
@@ -20,5 +21,6 @@ func mapFindErr(err error) error {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return apperr.ErrNotFound
 	}
+
 	return err
 }

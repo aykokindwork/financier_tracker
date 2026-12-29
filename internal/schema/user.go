@@ -17,6 +17,7 @@ func (r *RegisterRequest) Validate() error {
 	if r.Email == "" || r.Password == "" {
 		return apperr.ErrInvalidName
 	}
+
 	return nil
 }
 
@@ -30,6 +31,7 @@ func (r *LoginRequest) Validate() error {
 	if r.Email == "" || r.Password == "" {
 		return apperr.ErrInvalidName
 	}
+
 	return nil
 }
 

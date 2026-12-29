@@ -71,6 +71,7 @@ func healthz(db Pinger) gin.HandlerFunc {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unavailable"})
 			return
 		}
+
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	}
 }
