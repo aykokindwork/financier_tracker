@@ -1,0 +1,40 @@
+# Настройки линтера golangci-lint. Запуск у себя: make lint
+version: "2"
+
+run:
+  # Проверять и интеграционные тесты: без этого тега линтер их не видит.
+  build-tags:
+    - integration
+
+linters:
+  # standard: errcheck (забытые ошибки), govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose    # не закрыт ответ HTTP: утекают соединения
+    - errorlint    # ошибки сравнивают через ==, а не errors.Is / errors.As
+    - misspell     # опечатки в английских словах
+    - noctx        # запрос наружу без context: его нельзя отменить
+    - rowserrcheck # после чтения строк из БД не проверен rows.Err()
+    - sqlclosecheck # не закрыты строки или запрос к БД
+  settings:
+    errorlint:
+      # Разрешаем fmt.Errorf("%w: %v", наша, чужая): чужую ошибку показываем
+      # только текстом, чтобы код выше не начал зависеть от её типа.
+      errorf: false
+  exclusions:
+    presets:
+      # Не требовать проверки ошибок у Close и Print: сделать с ними обычно нечего.
+      - std-error-handling
+    rules:
+      # В тестах запросы короткие, отмена через context им не нужна.
+      - path: _test\.go
+        linters: [noctx]
+
+formatters:
+  enable:
+    - gofmt
+
+issues:
+  # Показывать все замечания, а не первые несколько одинаковых.
+  max-issues-per-linter: 0
+  max-same-issues: 0

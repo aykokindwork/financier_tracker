@@ -1,0 +1,68 @@
+# CI: GitHub сам находит этот файл и запускает проверки на чистой машине.
+name: CI
+
+# Когда запускать.
+on:
+  pull_request:            # открыли PR или допушили в него коммит
+    branches: [dev, main]
+  push:                    # код уже попал в ветку (например, после мержа)
+    branches: [dev, main]
+
+# Роботу хватит права читать код. Меньше прав, меньше вреда, если что-то взломают.
+permissions:
+  contents: read
+
+# Допушил новый коммит в тот же PR: старую проверку отменяем, она уже не нужна.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Три job идут одновременно, каждая на своей чистой машине.
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest   # какая машина нужна
+    timeout-minutes: 10      # зависло: остановить, а не ждать часами
+    steps:
+      # Машина пустая, поэтому сначала скачиваем репозиторий.
+      - uses: actions/checkout@v7
+      # Ставим Go той версии, что указана в go.mod. Библиотеки кэшируются сами.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # Правила лежат в .golangci.yml. Версия закреплена, чтобы новый линтер
+      # не сломал сборку сам по себе.
+      - uses: golangci/golangci-lint-action@v10
+        with:
+          version: v2.16.0
+
+  unit:
+    name: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # То же самое, что ты запускаешь у себя: go vet и тесты с -race.
+      - run: make check
+
+  integration:
+    name: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # Только то, что нужно тестам. --wait ждёт, пока базы будут готовы.
+      - name: Start Postgres, Kafka, Mongo
+        run: docker compose up -d --wait postgres kafka mongo
+      - name: Integration tests
+        run: make test-integration
+      # Выполняется, только если что-то выше упало: помогает понять причину.
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --tail=200 postgres kafka mongo
