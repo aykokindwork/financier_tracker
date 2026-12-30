@@ -9,11 +9,13 @@ import (
 	"sort"
 	"strconv"
 
+	"go.opentelemetry.io/otel/attribute"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/csvfile"
+	"github.com/aykokindwork/financier_tracker/internal/platform/observability/tracing"
 )
 
 const (
@@ -71,6 +73,8 @@ func NewImportService(
 type importJob struct {
 	txs   []model.Transaction
 	lines []int
+
+	uncategorized []bool // txs[i] попала в категорию по умолчанию; nil, если это не считаем
 }
 
 func (s *ImportService) Import(
@@ -97,15 +101,10 @@ func (s *ImportService) Import(
 	sum := sha256.Sum256([]byte(key))
 	keyPrefix := "import:" + hex.EncodeToString(sum[:16]) + "#"
 
-	g, gctx := errgroup.WithContext(ctx)
-	jobs := make(chan importJob, s.workers) // небольшая очередь: читатель не убегает далеко вперёд
-
-	// Читатель единственный отправитель в jobs, поэтому он же закрывает канал.
 	var parsed model.ImportResult
-	g.Go(func() error {
-		defer close(jobs)
+	results, err := insertJobs(ctx, s.repo, userID, s.workers, func(ctx context.Context, jobs chan<- importJob) error {
 		return s.readAndBatch(
-			gctx,
+			ctx,
 			userID,
 			keyPrefix,
 			rd,
@@ -115,18 +114,41 @@ func (s *ImportService) Import(
 			jobs,
 		)
 	})
+	if err != nil {
+		return model.ImportResult{}, err
+	}
+
+	return mergeResults(append(results, parsed)...), nil
+}
+
+// insertJobs запускает produce, который отправляет пачки, и workers воркеров, которые их вставляют.
+// Возвращает результат каждого воркера. Канал закрывает сама, produce этого делать не должен.
+func insertJobs(
+	ctx context.Context,
+	repo ImportTxRepo,
+	userID int64,
+	workers int,
+	produce func(ctx context.Context, jobs chan<- importJob) error,
+) ([]model.ImportResult, error) {
+	g, gctx := errgroup.WithContext(ctx)
+	jobs := make(chan importJob, workers) // небольшая очередь: читатель не убегает далеко вперёд
+
+	// Читатель единственный отправитель в jobs, поэтому он же закрывает канал.
+	g.Go(func() error {
+		defer close(jobs)
+		return produce(gctx, jobs)
+	})
 
 	// У каждого воркера свой результат, общих изменяемых переменных нет.
-	results := make([]model.ImportResult, s.workers)
-	for w := 0; w < s.workers; w++ {
-		w := w
+	results := make([]model.ImportResult, workers)
+	for w := range workers {
 		g.Go(func() error {
 			for job := range jobs { // цикл заканчивается, когда канал закрыт и опустошён
 				if err := gctx.Err(); err != nil {
 					return err
 				}
 
-				if err := s.insertBatch(gctx, userID, job, &results[w]); err != nil {
+				if err := insertBatch(gctx, repo, userID, job, &results[w]); err != nil {
 					return err
 				}
 			}
@@ -136,10 +158,10 @@ func (s *ImportService) Import(
 	}
 
 	if err := g.Wait(); err != nil {
-		return model.ImportResult{}, err
+		return nil, err
 	}
 
-	return mergeResults(append(results, parsed)...), nil
+	return results, nil
 }
 
 func (s *ImportService) loadNames(
@@ -262,18 +284,30 @@ func (s *ImportService) readAndBatch(
 }
 
 // insertBatch вставляет пачку и записывает результат в res (он принадлежит только этому воркеру).
-func (s *ImportService) insertBatch(
+func insertBatch(
 	ctx context.Context,
+	repo ImportTxRepo,
 	userID int64,
 	job importJob,
 	res *model.ImportResult,
-) error {
-	inserted, skipped, err := s.repo.CreateBatch(ctx, job.txs)
+) (err error) {
+	var inserted int
+	var skipped []int
+	ctx, end := tracing.Start(ctx, "import.insert_batch")
+	defer func() {
+		end(err,
+			attribute.Int("rows", len(job.txs)),
+			attribute.Int("inserted", inserted),
+			attribute.Int("skipped", len(skipped)))
+	}()
+
+	inserted, skipped, err = repo.CreateBatch(ctx, job.txs)
 	if err != nil {
 		return err
 	}
 
 	res.Imported += inserted
+	res.Uncategorized += countUncategorized(job, skipped)
 	if len(skipped) == 0 {
 		return nil
 	}
@@ -283,7 +317,7 @@ func (s *ImportService) insertBatch(
 		keys[i] = *job.txs[idx].IdempotencyKey
 	}
 
-	hashes, err := s.repo.HashesByKeys(ctx, userID, keys)
+	hashes, err := repo.HashesByKeys(ctx, userID, keys)
 	if err != nil {
 		return err
 	}
@@ -300,6 +334,24 @@ func (s *ImportService) insertBatch(
 	return nil
 }
 
+// countUncategorized считает вставленные операции с категорией по умолчанию.
+func countUncategorized(job importJob, skipped []int) int {
+	n := 0
+	for _, u := range job.uncategorized {
+		if u {
+			n++
+		}
+	}
+
+	for _, idx := range skipped {
+		if job.uncategorized != nil && job.uncategorized[idx] {
+			n--
+		}
+	}
+
+	return n
+}
+
 // mergeResults складывает частичные результаты. Failed точный; в списке до 100 ошибок по возрастанию строки.
 // Ошибки читателя (разбор, имена) всегда точны. Ошибки воркеров (конфликт ключа) попадают в список,
 // пока их не больше 100 на воркера.
@@ -313,6 +365,8 @@ func mergeResults(parts ...model.ImportResult) model.ImportResult {
 		out.Imported += p.Imported
 		out.Duplicates += p.Duplicates
 		out.Failed += p.Failed
+		out.Pending += p.Pending
+		out.Uncategorized += p.Uncategorized
 		out.Errors = append(out.Errors, p.Errors...)
 	}
 

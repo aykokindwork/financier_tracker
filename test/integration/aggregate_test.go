@@ -25,14 +25,14 @@ func TestAggregatorDB_Idempotent(t *testing.T) {
 	}
 
 	var events []model.OutboxEvent
-	require.NoError(t, e.db.Raw("SELECT id, payload FROM outbox_events ORDER BY id").Scan(&events).Error)
+	require.NoError(t, e.db.Raw("SELECT id, event_type, payload FROM outbox_events ORDER BY id").Scan(&events).Error)
 
 	agg := service.NewAggregator(repository.NewAggregateRepository(e.db))
 	for range 2 { // каждое событие приходит дважды
 		for _, ev := range events {
 			require.NoError(t, agg.Handle(context.Background(), kafkax.Message{
 				Value:   ev.Payload,
-				Headers: map[string]string{"event_id": strconv.FormatInt(ev.ID, 10)},
+				Headers: map[string]string{"event_id": strconv.FormatInt(ev.ID, 10), "event_type": ev.EventType},
 			}))
 		}
 	}

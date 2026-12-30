@@ -180,3 +180,51 @@ func (r *TransactionRepository) HashesByKeys(
 
 	return out, nil
 }
+
+const insertCategoryEvent = `INSERT INTO outbox_events (event_type, user_id, trace_parent, payload)
+SELECT 'transaction.category_changed', user_id, ?, jsonb_build_object(
+    'transaction_id', id, 'user_id', user_id, 'account_id', account_id, 'old_category_id', ?::bigint,
+    'category_id', category_id, 'kind', kind, 'amount', amount, 'occurred_at', occurred_at)
+FROM transactions WHERE id = ?`
+
+// ChangeCategory меняет категорию операции, а если remember не пустой, запоминает правило.
+// Операция, событие и правило пишутся в одной транзакции.
+func (r *TransactionRepository) ChangeCategory(
+	ctx context.Context,
+	userID, id, categoryID int64,
+	remember *model.RuleKey,
+) (model.Transaction, error) {
+	var t model.Transaction
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Блокируем строку: иначе два одновременных запроса прочитают одну старую категорию
+		// и сумма вычтется из неё дважды.
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = ?", id, userID).First(&t).Error
+		if err != nil {
+			return mapFindErr(err)
+		}
+
+		if old := t.CategoryID; old != categoryID {
+			if err := tx.Model(&t).Update("category_id", categoryID).Error; err != nil {
+				return err
+			}
+
+			if err := tx.Exec(insertCategoryEvent, tracing.Inject(ctx), old, id).Error; err != nil {
+				return err
+			}
+		}
+
+		if remember == nil {
+			return nil
+		}
+
+		return tx.Exec(`INSERT INTO category_rules (user_id, merchant_key, kind, category_id) VALUES (?, ?, ?, ?)
+			ON CONFLICT (user_id, merchant_key, kind) DO UPDATE SET category_id = EXCLUDED.category_id`,
+			userID, remember.MerchantKey, remember.Kind, categoryID).Error
+	})
+	if err != nil {
+		return model.Transaction{}, err
+	}
+
+	return t, nil
+}

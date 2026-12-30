@@ -7,6 +7,12 @@ const (
 	CategoryKindExpense = "expense"
 )
 
+// RuleKey это название операции и направление денег.
+type RuleKey struct {
+	MerchantKey string
+	Kind        string
+}
+
 type Category struct {
 	ID        int64 `gorm:"primaryKey"`
 	UserID    int64

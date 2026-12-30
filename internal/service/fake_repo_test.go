@@ -70,6 +70,12 @@ func (f *fakeTxRepo) List(
 	return nil, nil
 }
 
+func (f *fakeTxRepo) ChangeCategory(
+	context.Context, int64, int64, int64, *model.RuleKey,
+) (model.Transaction, error) {
+	return model.Transaction{}, apperr.ErrNotFound
+}
+
 // Эмулируют ownership-фильтр репозитория: чужое = ErrNotFound.
 type fakeAccounts map[int64]model.Account
 

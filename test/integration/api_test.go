@@ -69,6 +69,7 @@ func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 		Categories:     service.NewCategoryService(categoryRepo),
 		Transactions:   service.NewTransactionService(txRepo, accountRepo, categoryRepo),
 		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 50, 4),
+		KaspiImport:    service.NewKaspiImportService(txRepo, accountRepo, categoryRepo, repository.NewCategoryRuleRepository(gdb), 50, 4),
 		ImportMaxBytes: 1 << 20,
 		Reports:        service.NewReportService(repository.NewReportRepository(gdb)),
 	})

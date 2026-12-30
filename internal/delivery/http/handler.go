@@ -20,6 +20,7 @@ type Handler struct {
 	Categories     CategoryService
 	Transactions   TransactionService
 	Import         ImportService
+	KaspiImport    KaspiImportService
 	ImportMaxBytes int64
 	Reports        ReportService
 	Rates          RateProvider
@@ -47,12 +48,19 @@ func Register(r *gin.Engine, h Handler) {
 	api.POST("/transactions", tx.Create)
 	api.GET("/transactions", tx.List)
 	api.GET("/transactions/:id", tx.Get)
+	api.PATCH("/transactions/:id", tx.ChangeCategory)
 
 	imp := &ImportHandler{
 		svc:      h.Import,
 		maxBytes: h.ImportMaxBytes,
 	}
 	api.POST("/transactions/import", imp.Import)
+
+	kaspi := &KaspiImportHandler{
+		svc:      h.KaspiImport,
+		maxBytes: h.ImportMaxBytes,
+	}
+	api.POST("/transactions/import/kaspi", kaspi.Import)
 
 	rep := &ReportHandler{svc: h.Reports}
 	api.GET("/reports/categories", rep.ByCategory)

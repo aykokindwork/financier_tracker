@@ -20,10 +20,12 @@ var (
 
 // Transactions
 var (
-	ErrInvalidAmount    = New(KindInvalid, "invalid_amount", "amount must be greater than zero")
-	ErrInvalidPeriod    = New(KindInvalid, "invalid_period", "from must not be after to")
-	ErrAccountNotFound  = New(KindNotFound, "account_not_found", "account not found")
-	ErrCategoryNotFound = New(KindNotFound, "category_not_found", "category not found")
+	ErrInvalidAmount     = New(KindInvalid, "invalid_amount", "amount must be greater than zero")
+	ErrInvalidPeriod     = New(KindInvalid, "invalid_period", "from must not be after to")
+	ErrAccountNotFound   = New(KindNotFound, "account_not_found", "account not found")
+	ErrCategoryNotFound  = New(KindNotFound, "category_not_found", "category not found")
+	ErrCategoryKind      = New(KindInvalid, "category_kind_mismatch", "new category must have the same kind as the transaction")
+	ErrNothingToRemember = New(KindInvalid, "nothing_to_remember", "transaction has no description, remember is not possible")
 )
 
 // Idempotency
@@ -52,7 +54,7 @@ var (
 
 // CSV import: запрос
 var (
-	ErrFileRequired = New(KindInvalid, "file_required", "multipart field 'file' with a csv file is required")
+	ErrFileRequired = New(KindInvalid, "file_required", "multipart field 'file' is required")
 	ErrFileTooLarge = New(KindPayloadTooLarge, "file_too_large", "file is too large")
 )
 
@@ -61,6 +63,24 @@ var (
 	ErrRowMalformed       = New(KindInvalid, "malformed_row", "row is not valid csv (check quotes)")
 	ErrRowUnknownAccount  = New(KindInvalid, "unknown_account", "account with this name does not exist")
 	ErrRowUnknownCategory = New(KindInvalid, "unknown_category", "category with this name does not exist")
+)
+
+// Kaspi import
+var (
+	ErrKaspiInvalidFile     = New(KindInvalid, "kaspi_invalid_file", "file is not a Kaspi Gold pdf statement")
+	ErrKaspiUnsupported     = New(KindInvalid, "kaspi_unsupported", "only Kaspi Gold statements in Russian are supported")
+	ErrKaspiAccountID       = New(KindInvalid, "invalid_account_id", "account_id must be a positive integer")
+	ErrKaspiAccountCurrency = New(KindInvalid, "invalid_account_currency", "account currency must be KZT")
+	ErrKaspiDryRun          = New(KindInvalid, "invalid_dry_run", "dry_run must be true or false")
+	ErrKaspiTotalsMismatch  = New(KindInvalid, "kaspi_totals_mismatch", "operations do not match statement totals, nothing was saved; use dry_run=true for details")
+	ErrDefaultCategoryKind  = New(KindConflict, "default_category_kind", "category 'Без категории' must be expense and 'Другие доходы' must be income")
+)
+
+// Kaspi import: строки (попадают в отчёт импорта)
+var (
+	ErrKaspiRowMalformed = New(KindInvalid, "malformed_row", "row must have date, amount and operation type")
+	ErrKaspiRowDate      = New(KindInvalid, "invalid_occurred_at", "date must be DD.MM.YY")
+	ErrKaspiRowAmount    = New(KindInvalid, "invalid_amount", "amount must look like '- 1 234,56 ₸'")
 )
 
 // Pagination errors:

@@ -8,3 +8,6 @@ testdata/big.csv
 
 logs
 logs/api.log
+
+
+testdata/private
