@@ -68,7 +68,7 @@ var (
 // Kaspi import
 var (
 	ErrKaspiInvalidFile     = New(KindInvalid, "kaspi_invalid_file", "file is not a Kaspi Gold pdf statement")
-	ErrKaspiUnsupported     = New(KindInvalid, "kaspi_unsupported", "only Kaspi Gold statements in Russian are supported")
+	ErrKaspiUnsupported     = New(KindInvalid, "kaspi_unsupported", "only Kaspi Gold statements in Russian, Kazakh or English are supported")
 	ErrKaspiAccountID       = New(KindInvalid, "invalid_account_id", "account_id must be a positive integer")
 	ErrKaspiAccountCurrency = New(KindInvalid, "invalid_account_currency", "account currency must be KZT")
 	ErrKaspiDryRun          = New(KindInvalid, "invalid_dry_run", "dry_run must be true or false")

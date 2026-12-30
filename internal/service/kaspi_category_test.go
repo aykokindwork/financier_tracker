@@ -24,6 +24,15 @@ func TestKaspiClassify_Builtin(t *testing.T) {
 		{kaspifile.TypePurchase, -1, "Билет AVTOBYS. Оплата проезда", "Транспорт", false},
 		{kaspifile.TypePurchase, -1, "Yandex.Go", "Транспорт", false},
 		{kaspifile.TypePurchase, -1, "Вузы и колледжи", "Образование", false},
+		{kaspifile.TypePurchase, -1, "ЖОО ж\u0259не колледждер", "Образование", false}, // латинская ə, как в файле
+		{kaspifile.TypePurchase, -1, "ЖОО және колледждер", "Образование", false},
+		{kaspifile.TypePurchase, -1, "Dostyk Plaza ОСО. Көлік тұрағы", "Транспорт", false},
+		{kaspifile.TypeOwnAccount, -1, "Pay for Kaspi Red", "Кредиты", false},
+		{kaspifile.TypeOwnAccount, -1, "Pay for Kaspi Credit", "Кредиты", false},
+		{kaspifile.TypeOwnAccount, -1, "Kaspi Red-ке төлем жасау", "Кредиты", false},
+		{kaspifile.TypeOwnAccount, -1, "Kaspi Несиені төлеу", "Кредиты", false},
+		{kaspifile.TypeTopUp, 1, "Salary", "Зарплата", false},
+		{kaspifile.TypeTopUp, 1, "Жалақы", "Зарплата", false},
 		{kaspifile.TypePurchase, -1, "Magnumov", "Без категории", true}, // только целое слово
 		{kaspifile.TypePurchase, 1, "Magnum Cash&Carry", "Возвраты", false},
 		{kaspifile.TypeOwnAccount, -1, "Оплата Kaspi Red", "Кредиты", false},

@@ -299,3 +299,32 @@ func TestKaspiDB_Categories(t *testing.T) {
 
 	require.Zero(t, k.save(t, 0, 4, rows...).Uncategorized) // дубли не считаем
 }
+
+// Одна выписка на трёх языках: категории одинаковые, повторная загрузка на другом языке даёт дубли.
+func TestKaspiDB_LanguagesAreDuplicates(t *testing.T) {
+	k := newKaspiEnv(t)
+	want := []string{"Транспорт", "Образование", "Наличные", "Переводы", "Кредиты", "Зарплата"}
+	for i, lang := range []string{"kk", "ru", "en"} {
+		file := testutil.KaspiStatementIn(lang)
+		r := k.uploadKaspi(t, k.token, "?dry_run=true", k.account, file)
+		require.Equal(t, http.StatusOK, r.status, string(r.body))
+		ops := decode[schema.KaspiPreviewResponse](t, r.body).Operations
+		require.Len(t, ops, len(want))
+		for j, op := range ops {
+			require.Equal(t, want[j], op.Category, lang)
+			require.Equal(t, i > 0, op.Duplicate, lang)
+		}
+
+		r = k.uploadKaspi(t, k.token, "?dry_run=false", k.account, file)
+		require.Equal(t, http.StatusOK, r.status, string(r.body))
+		got := decode[schema.KaspiImportResponse](t, r.body)
+		if i == 0 {
+			require.Equal(t, len(want), got.Imported)
+		} else {
+			require.Zero(t, got.Imported, lang)
+			require.Equal(t, len(want), got.Duplicates, lang)
+		}
+	}
+
+	require.Equal(t, int64(len(want)), k.countTx(t))
+}

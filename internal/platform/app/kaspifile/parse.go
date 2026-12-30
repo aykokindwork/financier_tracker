@@ -70,22 +70,15 @@ func parseLines(lines []line) (Statement, error) {
 		return Statement{}, apperr.ErrKaspiInvalidFile
 	}
 
-	start := -1
-	for i, l := range lines {
-		if russian.isTableHeader(l) {
-			start = i
-			break
-		}
-	}
-
-	if start < 0 {
+	header, lang, ok := findTable(lines)
+	if !ok {
 		return Statement{}, apperr.ErrKaspiUnsupported
 	}
 
 	st := Statement{}
 	sums := map[Type]int64{}
-	for i, r := range tableRows(lines[start+1:], russian) {
-		op, err := parseRow(i+1, r, russian)
+	for i, r := range tableRows(lines[header+1:], lang) {
+		op, err := parseRow(i+1, r, lang)
 		if err != nil {
 			st.Errors = append(st.Errors, RowError{Row: i + 1, Err: err})
 			continue
@@ -100,7 +93,7 @@ func parseLines(lines []line) (Statement, error) {
 		st.Operations = append(st.Operations, op)
 	}
 
-	st.Totals = compare(parseSummary(lines[:start], russian), sums)
+	st.Totals = compare(parseSummary(lines[:header], lang), sums)
 	return st, nil
 }
 

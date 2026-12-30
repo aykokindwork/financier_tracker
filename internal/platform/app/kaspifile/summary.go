@@ -32,7 +32,7 @@ func parseSummary(lines []line, lang language) summary {
 			continue
 		}
 
-		if strings.HasPrefix(label, lang.balance) {
+		if strings.Contains(label, lang.balance) {
 			s.balances = append(s.balances, amount)
 		} else if t, ok := lang.summary[label]; ok {
 			s.byType[t] = amount

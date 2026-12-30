@@ -174,3 +174,93 @@ func kaspiAmount(v int64) string {
 
 	return fmt.Sprintf("%s %d,%02d ₸", sign, v/100, v%100)
 }
+
+// kaspiLabels это подписи выписки на одном языке, списаны с настоящих файлов.
+type kaspiLabels struct {
+	title, summary, opening, closing             string
+	topUps, transfers, own, purchases, withdraws string    // строки итогов
+	header                                       [4]string // заголовок таблицы
+	topUp, transfer, ownStart, ownEnd            string    // колонка «Операция»
+	purchase, withdraw                           string
+	salary, credit, education, ride              string // детали, которые Kaspi переводит
+}
+
+var kaspiLanguages = map[string]kaspiLabels{
+	"ru": {
+		title: "АО «Kaspi Bank», выписка по Kaspi Gold", summary: "Краткое содержание операций по карте:",
+		opening: "Доступно на 01.12.26", closing: "Доступно на 05.12.26",
+		topUps: "Пополнения", transfers: "Переводы", own: "Переводы на свои счета",
+		purchases: "Покупки", withdraws: "Снятия",
+		header: [4]string{"Дата", "Сумма", "Операция", "Детали"},
+		topUp:  "Пополнение", transfer: "Перевод", ownStart: "Перевод на свой", ownEnd: "счет",
+		purchase: "Покупка", withdraw: "Снятие",
+		salary: "Зарплата", credit: "Оплата Kaspi Кредита", education: "Вузы и колледжи",
+		ride: "Билет Onay. Оплата проезда",
+	},
+	"en": {
+		title: "JSC «Kaspi Bank», Kaspi Gold balance statement", summary: "Transaction summary:",
+		opening: "Card balance 01.12.26", closing: "Card balance 05.12.26",
+		topUps: "Replenishment", transfers: "Transfers", own: "Transfers to your accounts",
+		purchases: "Purchases", withdraws: "Withdrawals",
+		header: [4]string{"Date", "Amount", "Transaction", "Details"},
+		topUp:  "Replenishment", transfer: "Transfers", ownStart: "Transfer to your", ownEnd: "account",
+		purchase: "Purchases", withdraw: "Withdrawals",
+		salary: "Salary", credit: "Pay for Kaspi Credit", education: "Вузы и колледжи",
+		ride: "Билет Onay. Оплата проезда",
+	},
+	"kk": {
+		title:   "«Kaspi Bank» АҚ, Kaspi Gold бойынша үзінді көшірме",
+		summary: "Карта бойынша операциялардың қысқаша мазмұны:",
+		opening: "01.12.26ж. қолжетімді:", closing: "05.12.26ж. қолжетімді:",
+		topUps: "Толықтыру", transfers: "Аударым", own: "Өз шоттарыңызға аудару",
+		purchases: "Зат сатып алу", withdraws: "Ақша алу",
+		header: [4]string{"Күні", "Сомасы", "Операция", "Толығырақ"},
+		topUp:  "Толықтыру", transfer: "Аударым", ownStart: "Өз шотыңызға", ownEnd: "аудару",
+		purchase: "Зат сатып алу", withdraw: "Ақша алу",
+		salary: "Жалақы", credit: "Kaspi Несиені төлеу",
+		education: "ЖОО ж\u0259не колледждер", // в файлах Kaspi здесь латинская ə
+		ride:      "Билет Onay. Жол ақысын төлеу",
+	},
+}
+
+// KaspiStatementIn это одна и та же выдуманная выписка на языке ru, en или kk:
+// 7 операций всех видов, верхняя заблокирована.
+func KaspiStatementIn(lang string) []byte {
+	l, ok := kaspiLanguages[lang]
+	if !ok {
+		panic("unknown language " + lang)
+	}
+
+	first := []PDFText{
+		{40, 700, l.title}, {40, 592, l.closing}, {218, 592, "+ 878 640,00 ₸"},
+		{43, 532, l.summary},
+		{43, 516, l.opening}, {240, 516, "+ 0,00 ₸"},
+		{43, 500, l.topUps}, {225, 500, "+ 1 000 000,00 ₸"},
+		{43, 484, l.transfers}, {240, 484, "- 1 000,00 ₸"},
+		{43, 468, l.own}, {240, 468, "- 20 000,00 ₸"},
+		{43, 452, l.purchases}, {240, 452, "- 50 360,00 ₸"},
+		{43, 436, l.withdraws}, {240, 436, "- 50 000,00 ₸"},
+		{43, 420, l.closing}, {240, 420, "+ 878 640,00 ₸"},
+	}
+	for i, x := range []float64{59, 134, 243, 300} {
+		first = append(first, PDFText{x, 334, l.header[i]})
+	}
+
+	var second []PDFText
+	y := 780.0
+	add := func(date, amount, typ, details string) {
+		second = append(second, PDFText{52, y, date}, PDFText{130, y, amount}, PDFText{230, y, typ}, PDFText{300, y, details})
+		y -= 16
+	}
+	add("05.12.26", "- 240,00 ₸", l.purchase, l.ride)
+	add("04.12.26", "- 120,00 ₸", l.purchase, l.ride)
+	add("03.12.26", "- 50 000,00 ₸", l.purchase, l.education)
+	add("03.12.26", "- 50 000,00 ₸", l.withdraw, "Beles")
+	add("02.12.26", "- 1 000,00 ₸", l.transfer, "Тест Т.")
+	add("02.12.26", "- 20 000,00 ₸", l.ownStart, l.credit)
+	second = append(second, PDFText{262, y, l.ownEnd})
+	y -= 16
+	add("01.12.26", "+ 1 000 000,00 ₸", l.topUp, l.salary)
+
+	return BuildPDF([]PDFPage{{Texts: first}, {Texts: second, Icons: []float64{780}}})
+}
