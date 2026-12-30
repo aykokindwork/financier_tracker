@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/backoff"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/breaker"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/metrics"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -20,7 +20,7 @@ type Client struct {
 	http     *http.Client
 	breaker  *breaker.Breaker
 	attempts int
-	backoff  time.Duration
+	backoff  backoff.Policy
 }
 
 func New(baseURL string, timeout time.Duration) *Client {
@@ -32,7 +32,7 @@ func New(baseURL string, timeout time.Duration) *Client {
 		},
 		breaker:  breaker.NewBreaker(5, 10*time.Second),
 		attempts: 3,
-		backoff:  100 * time.Millisecond,
+		backoff:  backoff.Policy{Base: 100 * time.Millisecond, Max: time.Second},
 	}
 }
 
@@ -74,11 +74,8 @@ func (c *Client) withRetry(ctx context.Context, from, to string) (string, bool, 
 			return rate, retryable, err
 		}
 
-		d := c.backoff << (attempt - 1) // 100, 200, ...
-		select {
-		case <-ctx.Done():
-			return "", false, ctx.Err()
-		case <-time.After(d/2 + rand.N(d/2)): // jitter, пакет math/rand/v2
+		if err := c.backoff.Wait(ctx, attempt); err != nil {
+			return "", false, err
 		}
 	}
 }

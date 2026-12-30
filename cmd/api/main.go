@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -25,6 +26,12 @@ import (
 	"github.com/aykokindwork/financier_tracker/internal/service"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+)
+
+const (
+	auditTopic  = "http.audit"
+	auditGroup  = "audit-writer"
+	totalsGroup = "aggregates"
 )
 
 func main() {
@@ -65,7 +72,7 @@ func run() error {
 	}
 	defer sqlDB.Close()
 
-	auditProducer := kafkax.NewProducer(cfg.KafkaBrokers, "http.audit")
+	auditProducer := kafkax.NewProducer(cfg.KafkaBrokers, auditTopic)
 	defer auditProducer.Close()
 
 	auditSink := audit.NewAsyncSink(auditProducer, 1000)
@@ -86,7 +93,7 @@ func run() error {
 	}
 	defer func() { _ = mongoClient.Disconnect(context.Background()) }()
 
-	auditConsumer := kafkax.NewConsumer(cfg.KafkaBrokers, "http.audit", "audit-writer")
+	auditConsumer := kafkax.NewConsumer(cfg.KafkaBrokers, auditTopic, auditGroup)
 	defer auditConsumer.Close()
 
 	auditRepo := repository.NewAuditRepository(mongoClient.Database("finance").Collection("audit"))
@@ -161,7 +168,8 @@ func run() error {
 	producer := kafkax.NewProducer(cfg.KafkaBrokers, cfg.KafkaTopic)
 	defer producer.Close()
 
-	relay := service.NewRelay(repository.NewOutboxRepository(gdb), producer)
+	outboxRepo := repository.NewOutboxRepository(gdb)
+	relay := service.NewRelay(outboxRepo, producer)
 	relayDone := make(chan struct{})
 	go func() {
 		defer close(relayDone)
@@ -172,7 +180,7 @@ func run() error {
 		<-relayDone
 	}()
 
-	consumer := kafkax.NewConsumer(cfg.KafkaBrokers, cfg.KafkaTopic, "aggregates")
+	consumer := kafkax.NewConsumer(cfg.KafkaBrokers, cfg.KafkaTopic, totalsGroup)
 	defer consumer.Close()
 
 	aggregator := service.NewAggregator(repository.NewAggregateRepository(gdb))
@@ -184,6 +192,16 @@ func run() error {
 	defer func() {
 		stop()
 		<-consumerDone
+	}()
+
+	// Метрики очередей собираем отдельно: они нужны как раз тогда, когда обработка встала.
+	var watchers sync.WaitGroup
+	watchers.Go(func() { kafkax.WatchLag(ctx, cfg.KafkaBrokers, cfg.KafkaTopic, totalsGroup) })
+	watchers.Go(func() { kafkax.WatchLag(ctx, cfg.KafkaBrokers, auditTopic, auditGroup) })
+	watchers.Go(func() { service.WatchOutbox(ctx, outboxRepo) })
+	defer func() {
+		stop()
+		watchers.Wait()
 	}()
 
 	errCh := make(chan error, 1)

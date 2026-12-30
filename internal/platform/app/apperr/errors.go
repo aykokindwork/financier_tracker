@@ -83,6 +83,20 @@ var (
 	ErrKaspiRowAmount    = New(KindInvalid, "invalid_amount", "amount must look like '- 1 234,56 ₸'")
 )
 
+// События из Kafka: по виду ошибки consumer решает, повторять ли обработку
+var (
+	ErrEventInvalid       = New(KindInvalid, "event_invalid", "event is malformed")
+	ErrEventUnknownType   = New(KindInvalid, "event_unknown_type", "event type is unknown")
+	ErrStorageRejected    = New(KindInvalid, "storage_rejected", "storage rejected the data")
+	ErrStorageUnavailable = New(KindUnavailable, "storage_unavailable", "storage is temporarily unavailable")
+)
+
+// Команда cmd/dlq
+var (
+	ErrDLQUsage = New(KindInvalid, "dlq_usage", "usage: dlq list|replay -topic <name>.dlq [-force]")
+	ErrDLQTopic = New(KindInvalid, "dlq_topic", "topic name must end with .dlq")
+)
+
 // Pagination errors:
 var (
 	ErrInvalidCursor    = New(KindInvalid, "invalid_cursor", "cursor is invalid")

@@ -22,7 +22,7 @@ func (r *AuditRepository) Save(ctx context.Context, rec audit.Record) error {
 		bson.M{"_id": rec.RequestID},
 		rec,
 		options.Replace().SetUpsert(true))
-	return err
+	return mapMongoErr(err)
 }
 
 // Повторный вызов безопасен: существующие индексы не пересоздаются.

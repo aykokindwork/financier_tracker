@@ -110,14 +110,44 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 3. Consumer `aggregates` обновляет `monthly_totals`, дубли отсекает по `processed_events`.
 
 События: `transaction.created` прибавляет сумму, `transaction.category_changed` вычитает её из старой категории
-и прибавляет к новой. Незнакомый тип пропускается с предупреждением в логе.
+и прибавляет к новой.
 
 Пока Kafka недоступна, операции принимаются, события ждут в outbox.
-Доставка at-least-once. Битые сообщения пропускаются с предупреждением в логе.
+Доставка at-least-once.
 Опубликованные события из outbox не удаляются.
 
 - `make kafka-read`: прочитать топик
 - `make reconcile`: сверить суммы с операциями, пустой результат значит всё сходится
+
+## Если событие не обработалось
+Одно плохое событие не останавливает остальные и не теряется. Так работают оба consumer: месячные суммы и аудит.
+
+| Ошибка | Пример | Что делает consumer |
+|---|---|---|
+| временная | база выключена или зависла, deadlock | повторяет без лимита, пауза растёт от 0,2 до 30 с |
+| вечная | битый JSON, незнакомый тип, нет счёта, переполнение суммы | сразу в DLQ |
+| непонятная | всё остальное | 10 попыток, потом в DLQ |
+
+DLQ (dead-letter topic) это обычный топик с концовкой `.dlq`: `transactions.events.dlq`, `http.audit.dlq`. Хранение 30 дней.
+Ключ, тело и заголовки не меняются, добавляются `dlq_*`: откуда событие, код ошибки, число попыток, время.
+Сначала запись в DLQ, потом commit. Если DLQ недоступна, consumer ждёт.
+
+```bash
+make kafka-topic                    # создать топики, входит в make up
+make dlq-list                       # что лежит, без содержимого событий
+make dlq-replay                     # вернуть в исходный топик, когда причина устранена
+make dlq-list DLQ=http.audit.dlq    # то же для аудита
+go run ./cmd/dlq replay -topic transactions.events.dlq -force   # и те, что возвращали уже 3 раза
+```
+
+Возврат безопасен: суммы защищены `processed_events`, аудит пишется по `request_id`.
+После 3 возвратов событие остаётся в DLQ, пока не указать `-force`.
+
+Ограничения:
+- пока событие ждёт базу, ждут и остальные события этого consumer;
+- пока событие в DLQ, месячный отчёт неполный, возможна и отрицательная сумма;
+- в DLQ возможны дубли;
+- если непонятная ошибка касается всех событий (например, не применена миграция), они по одному уйдут в DLQ. После исправления их вернёт `make dlq-replay`.
 
 ## Аудит-лог
 Запрос → middleware → очередь в памяти → Kafka (`http.audit`) → consumer → MongoDB (`finance.audit`).
@@ -156,6 +186,20 @@ MongoDB локально без пароля.
 | Метрики | Prometheus и Grafana (`docker-compose.yml`, сервер метрик на `:2112`) |
 | Трейсы | Jaeger, http://localhost:16686 |
 | Логи | Kibana, http://localhost:5601, индексы `finance-logs-*` |
+
+Метрики очередей:
+
+| Метрика | Что показывает | Когда бить тревогу |
+|---|---|---|
+| `kafka_consumer_messages_total{result="dlq"}` | события, ушедшие в DLQ | выросла хотя бы на 1 |
+| `kafka_consumer_stuck_seconds` | сколько обрабатывается текущее событие | больше 5 минут |
+| `kafka_consumer_lag` | сколько событий ждёт | растёт 10 минут подряд |
+| `kafka_consumer_retries_total` | повторы по видам ошибок | |
+| `outbox_unpublished_events` | события, не ушедшие в Kafka | |
+| `outbox_oldest_unpublished_seconds` | возраст самого старого из них | больше минуты |
+
+`kafka_consumer_lag` и `outbox_*` обновляются раз в 15 секунд. Если Kafka недоступна, `kafka_consumer_lag` пропадает,
+если недоступна база, `outbox_*` равны `NaN`. Alertmanager не настроен.
 
 Трейс проходит через outbox и Kafka: `traceparent` хранится в `outbox_events.trace_parent`.
 Внутри импорта есть спаны `kaspi.parse`, `kaspi.classify` и `import.insert_batch` (последний и у CSV), в атрибутах только количества.

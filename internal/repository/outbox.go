@@ -13,6 +13,15 @@ func NewOutboxRepository(db *gorm.DB) *OutboxRepository {
 	return &OutboxRepository{db: db}
 }
 
+// Backlog считает события, которые ещё не ушли в Kafka, и возраст самого старого в секундах.
+func (r *OutboxRepository) Backlog(ctx context.Context) (model.OutboxBacklog, error) {
+	var b model.OutboxBacklog
+	err := r.db.WithContext(ctx).Raw(`SELECT COUNT(*) AS count,
+		COALESCE(EXTRACT(EPOCH FROM now() - MIN(created_at)), 0)::float8 AS oldest_seconds
+		FROM outbox_events WHERE published_at IS NULL`).Scan(&b).Error
+	return b, err
+}
+
 func (r *OutboxRepository) ProcessBatch(
 	ctx context.Context,
 	limit int,

@@ -3,12 +3,18 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
+	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 )
+
+// storeTimeout: сколько ждём базу за одну попытку. Без него зависшая база
+// остановила бы обработчик молча, без повторов и записей в логе.
+const storeTimeout = 5 * time.Second
 
 type AggregateRepo interface {
 	Apply(ctx context.Context, eventID int64, deltas []model.TotalDelta) error
@@ -22,38 +28,35 @@ func NewAggregator(repo AggregateRepo) *Aggregator {
 
 func (a *Aggregator) Handle(ctx context.Context, m kafkax.Message) error {
 	id, err := strconv.ParseInt(m.Headers["event_id"], 10, 64)
-	var deltas []model.TotalDelta
-	if err == nil {
-		deltas, err = totalDeltas(m.Headers["event_type"], m.Value)
-	}
-
 	if err != nil {
-		slog.Warn("skip bad message", "err", err)
-		return nil
+		return fmt.Errorf("%w: event_id header", apperr.ErrEventInvalid)
 	}
 
-	if deltas == nil {
-		slog.Warn("skip unknown event", "event_type", m.Headers["event_type"], "event_id", id)
-		return nil
+	deltas, err := totalDeltas(m.Headers["event_type"], m.Value)
+	if err != nil {
+		return fmt.Errorf("event %d: %w", id, err)
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
 	return a.repo.Apply(ctx, id, deltas)
 }
 
-// totalDeltas переводит событие в поправки к месячным суммам. Для незнакомого типа возвращает nil.
+// totalDeltas переводит событие в поправки к месячным суммам.
+// Текст ошибки JSON не передаём: в нём бывают значения из тела, например сумма.
 func totalDeltas(eventType string, payload []byte) ([]model.TotalDelta, error) {
 	switch eventType {
 	case model.EventTransactionCreated:
 		var ev model.TransactionCreated
-		if err := json.Unmarshal(payload, &ev); err != nil {
-			return nil, err
+		if json.Unmarshal(payload, &ev) != nil {
+			return nil, apperr.ErrEventInvalid
 		}
 
 		return []model.TotalDelta{newDelta(ev, ev.CategoryID, 1)}, nil
 	case model.EventTransactionCategory:
 		var ev model.TransactionCategoryChanged
-		if err := json.Unmarshal(payload, &ev); err != nil {
-			return nil, err
+		if json.Unmarshal(payload, &ev) != nil {
+			return nil, apperr.ErrEventInvalid
 		}
 
 		// Из старой категории вычитаем, к новой прибавляем.
@@ -62,7 +65,7 @@ func totalDeltas(eventType string, payload []byte) ([]model.TotalDelta, error) {
 			newDelta(ev.TransactionCreated, ev.CategoryID, 1),
 		}, nil
 	default:
-		return nil, nil
+		return nil, fmt.Errorf("%w: %q", apperr.ErrEventUnknownType, eventType)
 	}
 }
 

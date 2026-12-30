@@ -60,13 +60,14 @@ func Start(ctx context.Context, name string) (context.Context, func(err error, a
 }
 
 // Continue продолжает чужой трейс новым спаном. Без traceParent спан не создаётся.
-func Continue(ctx context.Context, traceParent, name string) (context.Context, func(error)) {
+func Continue(ctx context.Context, traceParent, name string) (context.Context, func(err error, attrs ...attribute.KeyValue)) {
 	if traceParent == "" {
-		return ctx, func(error) {}
+		return ctx, func(error, ...attribute.KeyValue) {}
 	}
 
 	ctx, span := otel.Tracer("finance").Start(Extract(ctx, traceParent), name)
-	return ctx, func(err error) {
+	return ctx, func(err error, attrs ...attribute.KeyValue) {
+		span.SetAttributes(attrs...)
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
