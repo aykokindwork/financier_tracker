@@ -17,6 +17,7 @@ const (
 
 // kaspiDictionary это встроенный словарь. words ищем в названии целыми словами,
 // вид операции должен совпасть: перевод человеку не станет покупкой из-за похожего имени.
+// Часть названий Kaspi переводит на язык выписки, поэтому они записаны на трёх языках.
 var kaspiDictionary = []struct {
 	typ      kaspifile.Type
 	words    string
@@ -27,13 +28,19 @@ var kaspiDictionary = []struct {
 	{kaspifile.TypePurchase, "avtobys", "Транспорт"},
 	{kaspifile.TypePurchase, "onay", "Транспорт"},
 	{kaspifile.TypePurchase, "парковка", "Транспорт"},
+	{kaspifile.TypePurchase, "көлік тұрағы", "Транспорт"},
 	{kaspifile.TypePurchase, "yandex go", "Транспорт"},
 	{kaspifile.TypePurchase, "яндекс go", "Транспорт"},
 	{kaspifile.TypePurchase, "яндекс такси", "Транспорт"},
 	{kaspifile.TypePurchase, "вузы и колледжи", "Образование"},
+	{kaspifile.TypePurchase, "жоо және колледждер", "Образование"},
 	{kaspifile.TypeOwnAccount, "kaspi red", "Кредиты"},
 	{kaspifile.TypeOwnAccount, "kaspi кредита", "Кредиты"},
+	{kaspifile.TypeOwnAccount, "kaspi credit", "Кредиты"},
+	{kaspifile.TypeOwnAccount, "kaspi несиені", "Кредиты"},
 	{kaspifile.TypeTopUp, "зарплата", "Зарплата"},
+	{kaspifile.TypeTopUp, "salary", "Зарплата"},
+	{kaspifile.TypeTopUp, "жалақы", "Зарплата"},
 }
 
 // Категория по виду операции, если в словаре названия нет.
@@ -124,7 +131,9 @@ func merchantKey(description string) string {
 
 // asWords оставляет только слова через один пробел, с пробелами по краям: «KFC-2» это « kfc 2 ».
 func asWords(s string) string {
-	words := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+	// Kaspi печатает казахскую «ә» похожим латинским символом U+0259, в словаре обычная U+04D9.
+	s = strings.ReplaceAll(strings.ToLower(s), "\u0259", "\u04d9")
+	words := strings.FieldsFunc(s, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
 	return " " + strings.Join(words, " ") + " "

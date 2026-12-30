@@ -143,6 +143,34 @@ func TestParseAmount(t *testing.T) {
 	}
 }
 
+// Язык меняет только детали: операции и ключи должны быть одинаковыми.
+func TestParse_Languages(t *testing.T) {
+	want := []Operation{
+		{Row: 2, OccurredAt: day(4), Amount: -12000, Type: TypePurchase},
+		{Row: 3, OccurredAt: day(3), Amount: -5000000, Type: TypePurchase},
+		{Row: 4, OccurredAt: day(3), Amount: -5000000, Type: TypeWithdrawal},
+		{Row: 5, OccurredAt: day(2), Amount: -100000, Type: TypeTransfer},
+		{Row: 6, OccurredAt: day(2), Amount: -2000000, Type: TypeOwnAccount},
+		{Row: 7, OccurredAt: day(1), Amount: 100000000, Type: TypeTopUp},
+	}
+	for _, lang := range []string{"ru", "en", "kk"} {
+		t.Run(lang, func(t *testing.T) {
+			b := testutil.KaspiStatementIn(lang)
+			st, err := Parse(bytes.NewReader(b), int64(len(b)))
+			require.NoError(t, err)
+			require.Empty(t, st.Errors)
+			require.Equal(t, 1, st.Pending)
+			require.Equal(t, &Totals{Expected: 87864000, Actual: 87864000, Match: true}, st.Totals)
+			require.Equal(t, Keys(1, want), Keys(1, st.Operations))
+			for i := range st.Operations {
+				require.NotEmpty(t, st.Operations[i].Details)
+				st.Operations[i].Details = ""
+			}
+			require.Equal(t, want, st.Operations)
+		})
+	}
+}
+
 // Настоящие выписки есть только на машине разработчика, в CI тест пропускается.
 // Содержимое не печатаем: сравниваем только признаки и количества.
 func TestParse_RealStatements(t *testing.T) {
@@ -152,20 +180,20 @@ func TestParse_RealStatements(t *testing.T) {
 		t.Skip("no private statements")
 	}
 
-	parsed := 0
-	for _, name := range files {
+	for i, name := range files {
 		b, err := os.ReadFile(name)
 		require.NoError(t, err)
 		st, err := Parse(bytes.NewReader(b), int64(len(b)))
-		if err != nil {
-			require.ErrorIs(t, err, apperr.ErrKaspiUnsupported)
-			continue
-		}
-
-		parsed++
+		require.NoError(t, err)
 		require.Zero(t, len(st.Errors), "row errors")
 		require.True(t, st.Totals != nil && st.Totals.Match, "totals must match")
-		t.Logf("operations=%d pending=%d", len(st.Operations), st.Pending)
+
+		other := 0
+		for _, op := range st.Operations {
+			if op.Type == TypeOther {
+				other++
+			}
+		}
+		t.Logf("file %d: operations=%d pending=%d unknown types=%d", i+1, len(st.Operations), st.Pending, other)
 	}
-	require.NotZero(t, parsed, "no Russian statement parsed")
 }
