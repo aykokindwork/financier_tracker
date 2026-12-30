@@ -8,14 +8,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aykokindwork/financier_tracker/internal/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 )
 
 var day1 = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
-type fakeAggregateRepo struct{ applied [][]model.TotalDelta }
+type fakeAggregateRepo struct {
+	applied     [][]model.TotalDelta
+	hasDeadline bool
+}
 
-func (f *fakeAggregateRepo) Apply(_ context.Context, _ int64, deltas []model.TotalDelta) error {
+func (f *fakeAggregateRepo) Apply(ctx context.Context, _ int64, deltas []model.TotalDelta) error {
+	_, f.hasDeadline = ctx.Deadline()
 	f.applied = append(f.applied, deltas)
 	return nil
 }
@@ -28,12 +33,13 @@ func TestAggregator_EventTypes(t *testing.T) {
 	for name, tc := range map[string]struct {
 		eventType, payload string
 		want               [][]model.TotalDelta
+		err                error
 	}{
-		"created":          {"transaction.created", payload, [][]model.TotalDelta{{plus}}},
-		"category changed": {"transaction.category_changed", payload, [][]model.TotalDelta{{minus, plus}}},
-		"unknown type":     {"transaction.deleted", payload, nil},
-		"no type":          {"", payload, nil},
-		"bad payload":      {"transaction.created", "{", nil},
+		"created":          {"transaction.created", payload, [][]model.TotalDelta{{plus}}, nil},
+		"category changed": {"transaction.category_changed", payload, [][]model.TotalDelta{{minus, plus}}, nil},
+		"unknown type":     {"transaction.deleted", payload, nil, apperr.ErrEventUnknownType},
+		"no type":          {"", payload, nil, apperr.ErrEventUnknownType},
+		"bad payload":      {"transaction.created", "{", nil, apperr.ErrEventInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := &fakeAggregateRepo{}
@@ -41,8 +47,33 @@ func TestAggregator_EventTypes(t *testing.T) {
 				Value:   []byte(tc.payload),
 				Headers: map[string]string{"event_id": "7", "event_type": tc.eventType},
 			})
-			require.NoError(t, err) // плохое сообщение не должно останавливать очередь
+			require.ErrorIs(t, err, tc.err)
 			require.Equal(t, tc.want, repo.applied)
+			require.Equal(t, tc.err == nil, repo.hasDeadline) // базу ждём не вечно
 		})
+	}
+}
+
+func TestAggregator_BadEventID(t *testing.T) {
+	repo := &fakeAggregateRepo{}
+	err := NewAggregator(repo).Handle(ctx, kafkax.Message{Value: []byte("{}"), Headers: map[string]string{"event_type": "transaction.created"}})
+	require.ErrorIs(t, err, apperr.ErrEventInvalid)
+	require.Empty(t, repo.applied)
+}
+
+// Ошибка уходит в лог и в трейс, а в теле события суммы.
+func TestAggregator_ErrorHidesPayload(t *testing.T) {
+	err := NewAggregator(&fakeAggregateRepo{}).Handle(ctx, kafkax.Message{
+		Value:   []byte(`{"amount":4590.25}`),
+		Headers: map[string]string{"event_id": "7", "event_type": "transaction.created"},
+	})
+	require.ErrorIs(t, err, apperr.ErrEventInvalid)
+	require.NotContains(t, err.Error(), "4590")
+}
+
+func TestAuditStore_BadRecord(t *testing.T) {
+	for _, body := range []string{"{", "{}", `{"status":200}`} {
+		err := NewAuditStore(nil).Handle(ctx, kafkax.Message{Value: []byte(body)})
+		require.ErrorIs(t, err, apperr.ErrEventInvalid, body)
 	}
 }

@@ -6,8 +6,10 @@ MIGRATIONS_DIR = migrations
 TEST_DB_DSN ?= postgres://finance:finance@localhost:5432/finance_test?sslmode=disable
 KAFKA_BIN = docker compose exec -T kafka /opt/kafka/bin
 KAFKA_ADDR = --bootstrap-server localhost:9092
+DLQ_CONFIG = --config retention.ms=2592000000 # 30 дней
+DLQ ?= transactions.events.dlq
 
-.PHONY: up down run \
+.PHONY: up down run kafka-topic dlq-list dlq-replay \
 	migrate-new migrate-up migrate-down migrate-status \
 	lint vet test cover test-db test-integration test-stress check check-all \
 	gen-csv seed explain
@@ -28,6 +30,17 @@ kafka-topic:
 		--topic transactions.events --partitions 3 --replication-factor 1
 	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
 		--topic http.audit --partitions 3 --replication-factor 1
+	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
+		--topic transactions.events.dlq --partitions 3 --replication-factor 1 $(DLQ_CONFIG)
+	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
+		--topic http.audit.dlq --partitions 3 --replication-factor 1 $(DLQ_CONFIG)
+
+# События, которые не удалось обработать. Другой топик: make dlq-list DLQ=http.audit.dlq
+dlq-list:
+	@go run ./cmd/dlq list -topic $(DLQ)
+
+dlq-replay:
+	@go run ./cmd/dlq replay -topic $(DLQ)
 
 kafka-read-audit:
 	$(KAFKA_BIN)/kafka-console-consumer.sh $(KAFKA_ADDR) --topic http.audit \

@@ -3,9 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
-	"time"
 
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/audit"
 )
@@ -23,11 +22,10 @@ func NewAuditStore(repo AuditRepo) *AuditStore {
 func (s *AuditStore) Handle(ctx context.Context, m kafkax.Message) error {
 	var rec audit.Record
 	if err := json.Unmarshal(m.Value, &rec); err != nil || rec.RequestID == "" {
-		slog.Warn("skip bad audit message", "err", err)
-		return nil
+		return apperr.ErrEventInvalid // текст ошибки JSON не передаём: в нём бывают данные из тела
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
-	return s.repo.Save(ctx, rec) // ошибка: consumer повторит
+	return s.repo.Save(ctx, rec)
 }

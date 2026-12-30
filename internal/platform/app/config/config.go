@@ -58,7 +58,7 @@ func Load() (Config, error) {
 		cfg.ImportWorkers = n
 	}
 
-	cfg.KafkaBrokers = strings.Split(getenv("KAFKA_BROKERS", "localhost:9092"), ",")
+	cfg.KafkaBrokers = KafkaBrokers()
 	cfg.KafkaTopic = getenv("KAFKA_TOPIC", "transactions.events")
 
 	cfg.MongoURI = getenv("MONGO_URI", "mongodb://localhost:27017")
@@ -70,6 +70,11 @@ func Load() (Config, error) {
 	cfg.LogFile = getenv("LOG_FILE", "logs/api.log")
 
 	return cfg, nil
+}
+
+// KafkaBrokers отдельно от Load: командам для Kafka база и секреты не нужны.
+func KafkaBrokers() []string {
+	return strings.Split(getenv("KAFKA_BROKERS", "localhost:9092"), ",")
 }
 
 func getenv(k, def string) string {

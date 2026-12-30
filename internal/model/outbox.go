@@ -38,3 +38,9 @@ type TotalDelta struct {
 	Amount     int64
 	Count      int64
 }
+
+// OutboxBacklog это очередь событий, ещё не отправленных в Kafka.
+type OutboxBacklog struct {
+	Count         int64
+	OldestSeconds float64
+}

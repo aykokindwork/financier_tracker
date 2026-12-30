@@ -23,11 +23,19 @@ import (
 
 const kafkaAddr = "localhost:9092"
 
+// newTopic создаёт топик и его dead-letter topic.
 func newTopic(t *testing.T) string {
+	t.Helper()
+	topic := fmt.Sprintf("test-%d", time.Now().UnixNano())
+	createTopic(t, topic)
+	createTopic(t, topic+".dlq")
+	return topic
+}
+
+func createTopic(t *testing.T, topic string) {
 	t.Helper()
 	conn, err := kafka.Dial("tcp", kafkaAddr)
 	require.NoError(t, err, "нужен make up")
-	topic := fmt.Sprintf("test-%d", time.Now().UnixNano())
 	require.NoError(t, conn.CreateTopics(kafka.TopicConfig{
 		Topic:             topic,
 		NumPartitions:     1,
@@ -51,7 +59,6 @@ func newTopic(t *testing.T) string {
 		_ = l.Close()
 		return true
 	}, 10*time.Second, 100*time.Millisecond)
-	return topic
 }
 
 func TestPipelineDB_KafkaToTotals(t *testing.T) {
@@ -75,6 +82,16 @@ func TestPipelineDB_KafkaToTotals(t *testing.T) {
 		_ = producer.Close()
 	}()
 
+	// Битые события в начале очереди не мешают остальным.
+	// Прогреваем продюсер: брокер мог ещё не раздать метаданные свежего топика.
+	require.Eventually(t, func() bool {
+		return producer.Publish(ctx, []kafkax.Message{
+			{Value: []byte("{broken"), Headers: map[string]string{"event_id": "900000001", "event_type": "transaction.created"}},
+			{Value: []byte("{}"), Headers: map[string]string{"event_id": "900000002", "event_type": "transaction.deleted"}},
+			{Value: []byte("{}"), Headers: map[string]string{"event_id": "900000003", "event_type": "transaction.created"}}, // нет счёта
+		}) == nil
+	}, 10*time.Second, 100*time.Millisecond)
+
 	for i, amount := range []int64{100, 250} {
 		r := e.call(t, "POST", "/transactions", u.token, idem(fmt.Sprint(i)), txBody(u, amount))
 		require.Equal(t, http.StatusCreated, r.status, string(r.body))
@@ -86,6 +103,13 @@ func TestPipelineDB_KafkaToTotals(t *testing.T) {
 			COALESCE(SUM(count), 0)::bigint AS count FROM monthly_totals`).Scan(&got).Error
 		return err == nil && got.Total == 350 && got.Count == 2
 	}, 30*time.Second, 200*time.Millisecond)
+
+	letters := listDLQ(t, topic)
+	require.Len(t, letters, 3)
+	for i, code := range []string{"event_invalid", "event_unknown_type", "account_not_found"} {
+		require.Equal(t, code, letters[i].Code)
+		require.Equal(t, "1", letters[i].Attempts)
+	}
 }
 
 func TestPipelineDB_AuditToMongo(t *testing.T) {
