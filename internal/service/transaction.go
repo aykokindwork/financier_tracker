@@ -21,6 +21,7 @@ type TransactionRepo interface {
 	CreateIdempotent(ctx context.Context, t *model.Transaction) (model.Transaction, bool, error)
 	GetByID(ctx context.Context, userID, id int64) (model.Transaction, error)
 	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
+	ChangeCategory(ctx context.Context, userID, id, categoryID int64, remember *model.RuleKey) (model.Transaction, error)
 }
 
 type AccountReader interface {
@@ -113,6 +114,42 @@ func (s *TransactionService) Create(
 
 func (s *TransactionService) Get(ctx context.Context, userID, id int64) (model.Transaction, error) {
 	return s.repo.GetByID(ctx, userID, id)
+}
+
+// ChangeCategory меняет категорию на другую того же вида. При remember следующие импорты
+// отнесут операции с таким же названием к этой категории, старые операции не меняются.
+func (s *TransactionService) ChangeCategory(
+	ctx context.Context,
+	userID, id, categoryID int64,
+	remember bool,
+) (model.Transaction, error) {
+	t, err := s.repo.GetByID(ctx, userID, id)
+	if err != nil {
+		return model.Transaction{}, err
+	}
+
+	cat, err := s.categories.GetByID(ctx, userID, categoryID)
+	if err != nil {
+		if errors.Is(err, apperr.ErrNotFound) {
+			return model.Transaction{}, apperr.ErrCategoryNotFound
+		}
+
+		return model.Transaction{}, err
+	}
+
+	if cat.Kind != t.Kind {
+		return model.Transaction{}, apperr.ErrCategoryKind
+	}
+
+	var rule *model.RuleKey
+	if remember {
+		rule = &model.RuleKey{MerchantKey: merchantKey(t.Description), Kind: t.Kind}
+		if rule.MerchantKey == "" {
+			return model.Transaction{}, apperr.ErrNothingToRemember
+		}
+	}
+
+	return s.repo.ChangeCategory(ctx, userID, id, categoryID, rule)
 }
 
 func (s *TransactionService) List(

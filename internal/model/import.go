@@ -11,5 +11,8 @@ type ImportResult struct {
 	Imported   int
 	Duplicates int
 	Failed     int
-	Errors     []ImportRowError // не больше 100 первых; Failed считает все
+	// Заполняет только импорт Kaspi.
+	Pending       int              // банк ещё не подтвердил, не сохранены
+	Uncategorized int              // сохранены в категорию по умолчанию
+	Errors        []ImportRowError // не больше 100 первых; Failed считает все
 }

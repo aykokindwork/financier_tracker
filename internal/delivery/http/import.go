@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"strings"
 
@@ -42,23 +43,27 @@ func toImportResponse(r model.ImportResult) schema.ImportResponse {
 	}
 }
 
-func (h *ImportHandler) Import(c *gin.Context) {
+// formFile достаёт файл из multipart-поля file. Закрыть его должен вызывающий.
+func formFile(c *gin.Context, maxBytes int64) (multipart.File, int64, error) {
 	// Лимит на весь запрос (файл чуть меньше из-за служебных частей multipart).
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, h.maxBytes)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
 
 	fh, err := c.FormFile("file")
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) || strings.Contains(err.Error(), "request body too large") {
-			_ = c.Error(apperr.ErrFileTooLarge)
-			return
+			return nil, 0, apperr.ErrFileTooLarge
 		}
 
-		_ = c.Error(apperr.ErrFileRequired)
-		return
+		return nil, 0, apperr.ErrFileRequired
 	}
 
 	f, err := fh.Open()
+	return f, fh.Size, err
+}
+
+func (h *ImportHandler) Import(c *gin.Context) {
+	f, _, err := formFile(c, h.maxBytes)
 	if err != nil {
 		_ = c.Error(err)
 		return

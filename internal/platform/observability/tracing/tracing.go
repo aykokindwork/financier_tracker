@@ -44,6 +44,21 @@ func Extract(ctx context.Context, traceParent string) context.Context {
 	return propagator.Extract(ctx, propagation.MapCarrier{"traceparent": traceParent})
 }
 
+// Start начинает спан: отдельный шаг внутри запроса. Функцию end вызывают, когда шаг закончен.
+// В attrs передавайте только количества и размеры, без личных данных.
+func Start(ctx context.Context, name string) (context.Context, func(err error, attrs ...attribute.KeyValue)) {
+	ctx, span := otel.Tracer("finance").Start(ctx, name)
+	return ctx, func(err error, attrs ...attribute.KeyValue) {
+		span.SetAttributes(attrs...)
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+
+		span.End()
+	}
+}
+
 // Continue продолжает чужой трейс новым спаном. Без traceParent спан не создаётся.
 func Continue(ctx context.Context, traceParent, name string) (context.Context, func(error)) {
 	if traceParent == "" {

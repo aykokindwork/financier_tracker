@@ -18,6 +18,11 @@ type CreateTransactionRequest struct {
 	Description string     `json:"description" binding:"max=500"`
 }
 
+type ChangeCategoryRequest struct {
+	CategoryID int64 `json:"category_id" binding:"required,gt=0"`
+	Remember   bool  `json:"remember"`
+}
+
 type ListTransactionsQuery struct {
 	AccountID  *int64        `form:"account_id"  binding:"omitempty,gt=0"`
 	CategoryID *int64        `form:"category_id" binding:"omitempty,gt=0"`

@@ -14,6 +14,7 @@ type TransactionService interface {
 	Create(ctx context.Context, userID int64, key string, t model.Transaction) (model.Transaction, bool, error)
 	Get(ctx context.Context, userID, id int64) (model.Transaction, error)
 	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
+	ChangeCategory(ctx context.Context, userID, id, categoryID int64, remember bool) (model.Transaction, error)
 }
 
 type TransactionHandler struct {
@@ -69,6 +70,26 @@ func (h *TransactionHandler) Get(c *gin.Context) {
 	}
 
 	t, err := h.svc.Get(c.Request.Context(), httpx.UserID(c), id)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, toTransactionResponse(t))
+}
+
+func (h *TransactionHandler) ChangeCategory(c *gin.Context) {
+	id, ok := httpx.ParamID(c, "id")
+	if !ok {
+		return
+	}
+
+	var req schema.ChangeCategoryRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	t, err := h.svc.ChangeCategory(c.Request.Context(), httpx.UserID(c), id, req.CategoryID, req.Remember)
 	if err != nil {
 		_ = c.Error(err)
 		return
