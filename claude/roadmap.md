@@ -11,7 +11,7 @@
 | Транзакции | создание с `Idempotency-Key`, по id, список с фильтрами, offset и keyset |
 | Импорт CSV | worker pool, пачки, лимит размера, повтор без дублей |
 | Отчёты | по категориям за период; месячный из `monthly_totals` |
-| Курсы валют | внешний клиент: таймаут, повторы с jitter, circuit breaker |
+| Курсы валют | сервис `rates` с курсами Нацбанка; клиент: кэш, singleflight, повторы, circuit breaker; отчёт в одной валюте |
 | События | outbox → Kafka → consumer, защита от дублей |
 | Аудит | маскирование → очередь → Kafka → MongoDB, TTL 30 дней |
 | Телеметрия | Prometheus, Grafana, Jaeger, логи в Elasticsearch и Kibana |
@@ -22,7 +22,8 @@
 
 ```
 cmd/api          сборка зависимостей, запуск, остановка
-cmd/fakerates    поддельный сервис курсов
+cmd/rates        сервис курсов со своей базой
+cmd/fakebank     поддельный Нацбанк
 
 internal/
   delivery/http  обработчики и маршруты
@@ -30,7 +31,9 @@ internal/
   service        бизнес-логика, relay, aggregator, audit store
   repository     Postgres и Mongo
   model          доменные структуры
-  integration/   клиенты чужих сервисов (rates)
+  integration/
+    rates/         клиент сервиса курсов: кэш, singleflight, повторы
+    ratesvc/       сам сервис курсов: банк, загрузка, база, HTTP
   platform/
     app/           apperr, config, breaker, csvfile
     brokers/       kafkax
@@ -49,10 +52,10 @@ test/integration тесты API и пайплайна
 Запрос:  клиент → middleware → handler → service → repository → Postgres
 События: транзакция + outbox_events → relay → Kafka transactions.events → aggregator → monthly_totals
 Аудит:   middleware → очередь в памяти → Kafka http.audit → audit-writer → MongoDB
-Курсы:   /rates → integration/rates → внешний сервис
+Курсы:   отчёт → integration/rates (кэш) → rates → Нацбанк
 ```
 
-Всё работает в одном процессе: HTTP API, relay и два consumer.
+Два процесса: `cmd/api` (HTTP API, relay, два consumer) и `cmd/rates`.
 
 ## Что осталось
 
@@ -73,7 +76,7 @@ test/integration тесты API и пайплайна
 | 3 | Переводы между счетами | транзакции, `FOR UPDATE`, deadlock |
 | 4 | Изменение и удаление счетов и категорий | внешние ключи, мягкое удаление |
 | 5 | Бюджет по категории и предупреждение о превышении | второй потребитель событий |
-| 6 | Отчёт в одной валюте по курсу | кэш, работа при недоступном сервисе |
+| 6 | ✅ Отчёт в одной валюте по курсу | кэш, работа при недоступном сервисе |
 
 ### 3. Надёжность
 

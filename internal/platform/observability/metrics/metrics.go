@@ -18,4 +18,12 @@ var (
 	RateCalls = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "rates_calls_total", Help: "Calls to the rates service.",
 	}, []string{"result"})
+
+	RatesCache = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "rates_cache_total", Help: "Rates cache: fresh, refreshed, stale, miss or error.",
+	}, []string{"result"})
+
+	RatesBreakerOpen = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "rates_breaker_open", Help: "1 if the circuit breaker did not allow normal traffic after the last call.",
+	})
 )

@@ -19,6 +19,7 @@ type Config struct {
 	KafkaTopic     string
 	MongoURI       string
 	RatesURL       string
+	RatesTTL       time.Duration
 	OTLPEndpoint   string
 	LogFile        string
 }
@@ -64,6 +65,13 @@ func Load() (Config, error) {
 	cfg.MongoURI = getenv("MONGO_URI", "mongodb://localhost:27017")
 
 	cfg.RatesURL = getenv("RATES_URL", "http://localhost:8090")
+
+	ttl, err := time.ParseDuration(getenv("RATES_TTL", "10m"))
+	if err != nil || ttl <= 0 {
+		return Config{}, fmt.Errorf("RATES_TTL must be a positive duration (like 10m)")
+	}
+
+	cfg.RatesTTL = ttl
 
 	cfg.OTLPEndpoint = getenv("OTLP_ENDPOINT", "localhost:4318")
 

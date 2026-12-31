@@ -26,8 +26,9 @@ import (
 )
 
 type env struct {
-	srv *httptest.Server
-	db  *gorm.DB
+	srv   *httptest.Server
+	db    *gorm.DB
+	rates *testRates
 }
 
 type resp struct {
@@ -61,6 +62,7 @@ func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 	categoryRepo := repository.NewCategoryRepository(gdb)
 	txRepo := repository.NewTransactionRepository(gdb)
 
+	monthRates := &testRates{}
 	engine := httpx.NewEngine(mw...)
 	delivery.Register(engine, delivery.Handler{
 		DB:             sqlDB,
@@ -72,13 +74,15 @@ func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 		KaspiImport:    service.NewKaspiImportService(txRepo, accountRepo, categoryRepo, repository.NewCategoryRuleRepository(gdb), 50, 4),
 		ImportMaxBytes: 1 << 20,
 		Reports:        service.NewReportService(repository.NewReportRepository(gdb)),
+		Summary:        service.NewSummaryService(repository.NewReportRepository(gdb), monthRates),
 	})
 
 	srv := httptest.NewServer(engine)
 	t.Cleanup(srv.Close)
 	return &env{
-		srv: srv,
-		db:  gdb,
+		srv:   srv,
+		db:    gdb,
+		rates: monthRates,
 	}
 }
 
