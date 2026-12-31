@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	rateschema "github.com/aykokindwork/financier_tracker/internal/features/rate/schema"
+	ratemodel "github.com/aykokindwork/financier_tracker/internal/features/rate/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/report/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
@@ -17,7 +17,7 @@ type SummaryQuery struct {
 
 func (q *SummaryQuery) Validate() error {
 	q.Currency = strings.ToUpper(q.Currency)
-	if !rateschema.CurrencyRe.MatchString(q.Currency) {
+	if !ratemodel.CurrencyRe.MatchString(q.Currency) {
 		return apperr.ErrInvalidCurrency
 	}
 

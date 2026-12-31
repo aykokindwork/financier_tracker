@@ -2,11 +2,7 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 
 	accountmodel "github.com/aykokindwork/financier_tracker/internal/features/account/model"
@@ -58,7 +54,7 @@ func (s *TransactionService) Create(
 	key string,
 	t model.Transaction,
 ) (model.Transaction, bool, error) {
-	key, err := NormalizeKey(key)
+	key, err := model.NormalizeKey(key)
 	if err != nil {
 		return model.Transaction{}, false, err
 	}
@@ -67,7 +63,7 @@ func (s *TransactionService) Create(
 		return model.Transaction{}, false, apperr.ErrInvalidAmount
 	}
 
-	hash := RequestHash(t)
+	hash := model.RequestHash(t)
 
 	if _, err := s.accounts.GetByID(ctx, userID, t.AccountID); err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
@@ -168,37 +164,4 @@ func (s *TransactionService) List(
 	}
 
 	return s.repo.List(ctx, userID, f)
-}
-
-const maxKeyLen = 255
-
-// RequestHash это отпечаток тела запроса: по нему видно, что под старым ключом прислали другую операцию.
-func RequestHash(t model.Transaction) string {
-	occurred := ""
-	if !t.OccurredAt.IsZero() {
-		occurred = t.OccurredAt.UTC().Format(time.RFC3339Nano)
-	}
-
-	payload, _ := json.Marshal(struct {
-		AccountID   int64  `json:"a"`
-		CategoryID  int64  `json:"c"`
-		Amount      int64  `json:"m"`
-		OccurredAt  string `json:"o"`
-		Description string `json:"d"`
-	}{t.AccountID, t.CategoryID, t.Amount, occurred, t.Description})
-	sum := sha256.Sum256(payload)
-	return hex.EncodeToString(sum[:])
-}
-
-// NormalizeKey проверяет Idempotency-Key.
-func NormalizeKey(key string) (string, error) {
-	key = strings.TrimSpace(key)
-	switch {
-	case key == "":
-		return "", apperr.ErrIdempotencyKeyRequired
-	case len(key) > maxKeyLen:
-		return "", apperr.ErrIdempotencyKeyInvalid
-	}
-
-	return key, nil
 }

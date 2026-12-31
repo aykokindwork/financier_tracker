@@ -23,13 +23,13 @@ func baseTx() model.Transaction {
 
 func TestRequestHash(t *testing.T) {
 	base := baseTx()
-	h := RequestHash(base)
+	h := model.RequestHash(base)
 
-	require.Equal(t, h, RequestHash(base), "хеш детерминирован")
+	require.Equal(t, h, model.RequestHash(base), "хеш детерминирован")
 
 	sameInstant := base
 	sameInstant.OccurredAt = base.OccurredAt.In(time.FixedZone("UTC+5", 5*3600))
-	require.Equal(t, h, RequestHash(sameInstant), "тот же момент в другом поясе даёт тот же хеш")
+	require.Equal(t, h, model.RequestHash(sameInstant), "тот же момент в другом поясе даёт тот же хеш")
 
 	mutations := map[string]func(*model.Transaction){
 		"account":        func(x *model.Transaction) { x.AccountID = 2 },
@@ -43,7 +43,7 @@ func TestRequestHash(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			x := base
 			mutate(&x)
-			require.NotEqual(t, h, RequestHash(x))
+			require.NotEqual(t, h, model.RequestHash(x))
 		})
 	}
 }

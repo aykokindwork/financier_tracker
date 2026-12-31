@@ -16,7 +16,6 @@ import (
 	categorymodel "github.com/aykokindwork/financier_tracker/internal/features/category/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/importer/model"
 	transactionmodel "github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
-	transactionservice "github.com/aykokindwork/financier_tracker/internal/features/transaction/service"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/csvfile"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/tracing"
@@ -87,7 +86,7 @@ func (s *ImportService) Import(
 	key string,
 	src io.Reader,
 ) (model.ImportResult, error) {
-	key, err := transactionservice.NormalizeKey(key)
+	key, err := transactionmodel.NormalizeKey(key)
 	if err != nil {
 		return model.ImportResult{}, err
 	}
@@ -271,7 +270,7 @@ func (s *ImportService) readAndBatch(
 		}
 
 		rowKey := keyPrefix + strconv.Itoa(line)
-		hash := transactionservice.RequestHash(tx)
+		hash := transactionmodel.RequestHash(tx)
 		tx.IdempotencyKey = &rowKey
 		tx.RequestHash = &hash
 

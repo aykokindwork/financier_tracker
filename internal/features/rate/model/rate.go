@@ -2,6 +2,7 @@ package model
 
 import (
 	"math/big"
+	"regexp"
 	"time"
 )
 
@@ -9,6 +10,9 @@ const (
 	DayLayout    = "2006-01-02"
 	RateLookback = 7 // на сколько дней назад можно взять курс, если на нужный день его нет
 )
+
+// CurrencyRe: код валюты, три заглавные буквы.
+var CurrencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // RateTable это курсы за период. После создания не меняется: одну таблицу читают много запросов сразу.
 type RateTable struct {
