@@ -23,6 +23,7 @@ type Handler struct {
 	KaspiImport    KaspiImportService
 	ImportMaxBytes int64
 	Reports        ReportService
+	Summary        SummaryService
 	Rates          RateProvider
 }
 
@@ -66,9 +67,11 @@ func Register(r *gin.Engine, h Handler) {
 	api.GET("/reports/categories", rep.ByCategory)
 	api.GET("/reports/monthly", rep.Monthly)
 
+	sum := &SummaryHandler{svc: h.Summary}
+	api.GET("/reports/summary", sum.Get)
+
 	rh := &RateHandler{rates: h.Rates}
 	api.GET("/rates", rh.Get)
-
 }
 
 func healthz(db Pinger) gin.HandlerFunc {

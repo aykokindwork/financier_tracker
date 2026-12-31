@@ -147,6 +147,9 @@ func run() error {
 	txRepo := repository.NewTransactionRepository(gdb)
 	ruleRepo := repository.NewCategoryRuleRepository(gdb)
 
+	reportRepo := repository.NewReportRepository(gdb)
+	ratesClient := rates.New(cfg.RatesURL, 2*time.Second)
+
 	delivery.Register(engine, delivery.Handler{
 		DB:             sqlDB,
 		Auth:           authSvc,
@@ -156,8 +159,9 @@ func run() error {
 		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 500, cfg.ImportWorkers),
 		KaspiImport:    service.NewKaspiImportService(txRepo, accountRepo, categoryRepo, ruleRepo, 500, cfg.ImportWorkers),
 		ImportMaxBytes: cfg.ImportMaxBytes,
-		Reports:        service.NewReportService(repository.NewReportRepository(gdb)),
-		Rates:          rates.New(cfg.RatesURL, 2*time.Second),
+		Reports:        service.NewReportService(reportRepo),
+		Summary:        service.NewSummaryService(reportRepo, rates.NewCache(ctx, ratesClient, cfg.RatesTTL)),
+		Rates:          ratesClient,
 	})
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

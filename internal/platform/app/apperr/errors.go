@@ -106,4 +106,19 @@ var (
 var (
 	ErrRateUnavailable  = New(KindUnavailable, "rate_unavailable", "exchange rate is unavailable")
 	ErrInvalidRateQuery = New(KindInvalid, "invalid_rate_query", "from and to must be 3 capital letters")
+	ErrRateUnknown      = New(KindNotFound, "rate_unknown_currency", "there is no rate for this currency")
+	ErrRatesPeriod      = New(KindInvalid, "invalid_rates_period", "from and to must be YYYY-MM-DD, at most 40 days, not before 2000-01-01")
+)
+
+// Сервис rates: ответы Нацбанка
+var (
+	ErrBankNoRates  = New(KindNotFound, "bank_no_rates", "bank has no rates for this date")
+	ErrBankBadReply = New(KindUnavailable, "bank_bad_reply", "bank reply is not understood")
+)
+
+// Отчёт в одной валюте
+var (
+	ErrInvalidCurrency = New(KindInvalid, "invalid_currency", "currency must be 3 letters")
+	ErrInvalidRateMode = New(KindInvalid, "invalid_rate_mode", "rate must be historical or current")
+	ErrReportTooLarge  = New(KindInvalid, "report_too_large", "converted amount is too large")
 )

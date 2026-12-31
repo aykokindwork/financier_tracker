@@ -1,7 +1,7 @@
 filebeat.inputs:
   - type: filestream
     id: finance-api
-    paths: [/logs/api.log]
+    paths: [/logs/api.log, /logs/rates.log]
     file_identity.native: ~
     prospector.scanner.fingerprint.enabled: false
     parsers:

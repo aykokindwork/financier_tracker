@@ -4,12 +4,18 @@ export
 
 MIGRATIONS_DIR = migrations
 TEST_DB_DSN ?= postgres://finance:finance@localhost:5432/finance_test?sslmode=disable
+TEST_RATES_DB_DSN ?= postgres://finance:finance@localhost:5432/rates_test?sslmode=disable
+RATES_DB_DSN ?= postgres://finance:finance@localhost:5432/rates?sslmode=disable
+# $(call create-db,имя): создать базу, если её ещё нет
+create-db = docker compose exec -T postgres psql -U finance -d postgres -tAc \
+	"SELECT 1 FROM pg_database WHERE datname='$(1)'" | grep -q 1 || \
+	docker compose exec -T postgres psql -U finance -d postgres -c "CREATE DATABASE $(1)"
 KAFKA_BIN = docker compose exec -T kafka /opt/kafka/bin
 KAFKA_ADDR = --bootstrap-server localhost:9092
 DLQ_CONFIG = --config retention.ms=2592000000 # 30 дней
 DLQ ?= transactions.events.dlq
 
-.PHONY: up down run kafka-topic dlq-list dlq-replay \
+.PHONY: up down run rates rates-run rates-fake fake-bank kafka-topic dlq-list dlq-replay \
 	migrate-new migrate-up migrate-down migrate-status \
 	lint vet test cover test-db test-integration test-stress check check-all \
 	gen-csv seed explain
@@ -24,6 +30,23 @@ down:
 run:
 	go run ./cmd/api
 
+# Сервис курсов: своя база, свои миграции
+rates:
+	@$(call create-db,rates)
+	"$(MAKE)" rates-run
+
+rates-run:
+	goose -dir $(MIGRATIONS_DIR)/rates postgres "$(RATES_DB_DSN)" up
+	go run ./cmd/rates
+
+# Поддельный Нацбанк на :8091. Работать с ним: make rates-fake
+fake-bank:
+	go run ./cmd/fakebank
+
+# Отдельная база, чтобы выдуманные курсы не смешались с настоящими
+rates-fake:
+	@$(call create-db,rates_fake)
+	"$(MAKE)" rates-run RATES_DB_DSN="$(subst /rates?,/rates_fake?,$(RATES_DB_DSN))" BANK_URL=http://localhost:8091
 
 kafka-topic:
 	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
@@ -50,9 +73,6 @@ kafka-read:
 	$(KAFKA_BIN)/kafka-console-consumer.sh $(KAFKA_ADDR) --topic transactions.events \
 		--from-beginning --timeout-ms 5000 \
 		--property print.partition=true --property print.key=true
-
-fake-rates:
-	go run ./cmd/fakerates
 
 # --- Migrations ---
 migrate-new:
@@ -83,12 +103,12 @@ cover:
 	go test ./... -cover -count=1
 
 test-db:
-	@docker compose exec -T postgres psql -U finance -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='finance_test'" | grep -q 1 || \
-		docker compose exec -T postgres psql -U finance -d postgres -c "CREATE DATABASE finance_test"
+	@$(call create-db,finance_test)
+	@$(call create-db,rates_test)
 
 # -p 1: пакеты по очереди, они делят одну БД
 test-integration: test-db
-	TEST_DB_DSN="$(TEST_DB_DSN)" go test -tags=integration -p 1 ./... -race -count=1
+	TEST_DB_DSN="$(TEST_DB_DSN)" TEST_RATES_DB_DSN="$(TEST_RATES_DB_DSN)" go test -tags=integration -p 1 ./... -race -count=1
 
 # повторы для поиска редких гонок
 test-stress: test-db

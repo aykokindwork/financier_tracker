@@ -51,16 +51,31 @@ func (b *Breaker) Allow() bool {
 func (b *Breaker) Success() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.state == open {
+		return // запоздалый ответ: запрос начался ещё до открытия
+	}
+
 	b.state, b.failures = closed, 0
 }
 
 func (b *Breaker) Failure() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.state == open {
+		return // запоздалая неудача не должна начинать паузу заново
+	}
+
 	b.failures++
 	if b.state == halfOpen || b.failures >= b.threshold {
 		b.state, b.openedAt = open, b.now()
 	}
+}
+
+// IsOpen: запросы сейчас не пропускаются.
+func (b *Breaker) IsOpen() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.state != closed
 }
 
 // Cancel: пробный запрос отменён, пусть следующий попробует снова.

@@ -57,3 +57,17 @@ func (r *ReportRepository) Monthly(
 		Scan(&out).Error
 	return out, err
 }
+
+// ByDay суммирует операции по дням UTC, категориям и валютам. from включительно, to нет.
+func (r *ReportRepository) ByDay(ctx context.Context, userID int64, from, to time.Time) ([]model.DayTotal, error) {
+	var out []model.DayTotal
+	err := r.db.WithContext(ctx).Table("transactions AS t").
+		Select("(t.occurred_at AT TIME ZONE 'UTC')::date AS day, t.category_id, c.name AS category, "+
+			"t.kind, a.currency, SUM(t.amount)::bigint AS total, COUNT(*) AS count").
+		Joins("JOIN accounts a ON a.id = t.account_id").
+		Joins("JOIN categories c ON c.id = t.category_id").
+		Where("t.user_id = ? AND t.occurred_at >= ? AND t.occurred_at < ?", userID, from, to).
+		Group("1, t.category_id, c.name, t.kind, a.currency").
+		Scan(&out).Error
+	return out, err
+}

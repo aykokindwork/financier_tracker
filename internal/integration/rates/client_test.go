@@ -105,3 +105,67 @@ func TestClientCancelDuringPause(t *testing.T) {
 		require.Equal(t, 10*time.Millisecond, time.Since(start))
 	})
 }
+
+func serve(t *testing.T, status int, body string) (*Client, *atomic.Int32) {
+	t.Helper()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	c := New(srv.URL, time.Second)
+	c.backoff.Base = time.Millisecond
+	return c, &calls
+}
+
+// Непонятный курс это сбой сервиса, а не курс: в деньги он попасть не должен.
+func TestClientRejectsBadRates(t *testing.T) {
+	for _, rate := range []string{"", "abc", "0", "0.00", "-5", "1/3", "1e9", "NaN", "Inf", "1,5", " 1", "1234567890123", "0x10"} {
+		c, calls := serve(t, http.StatusOK, fmt.Sprintf(`{"rate":%q}`, rate))
+		_, err := c.Rate(context.Background(), "USD", "KZT")
+		require.ErrorIs(t, err, apperr.ErrRateUnavailable, rate)
+		require.EqualValues(t, 3, calls.Load(), rate)
+
+		c, _ = serve(t, http.StatusOK, fmt.Sprintf(`{"base":"KZT","days":{"2026-12-01":{"USD":%q}},"missing":[]}`, rate))
+		_, err = c.Table(context.Background(), time.Now(), time.Now())
+		require.ErrorIs(t, err, apperr.ErrRateUnavailable, rate)
+	}
+}
+
+// Нет такой валюты: не повторяем, breaker не открываем.
+func TestClientUnknownCurrency(t *testing.T) {
+	c, calls := serve(t, http.StatusNotFound, `{"error":{"code":"rate_unknown_currency","message":"x"}}`)
+	for i := range 10 {
+		_, err := c.Rate(context.Background(), "ZZZ", "KZT")
+		require.ErrorIs(t, err, apperr.ErrRateUnknown)
+		require.EqualValues(t, i+1, calls.Load())
+	}
+
+	// 404 от неверного адреса это не «нет валюты».
+	c, _ = serve(t, http.StatusNotFound, "404 page not found")
+	_, err := c.Rate(context.Background(), "USD", "KZT")
+	require.ErrorIs(t, err, apperr.ErrRateUnavailable)
+}
+
+func TestClientTable(t *testing.T) {
+	c, _ := serve(t, http.StatusOK, `{"base":"KZT","days":{"2026-12-01":{"USD":"456.94","UZS":"0.0374"}},"missing":["2026-12-02"]}`)
+	table, err := c.Table(context.Background(), time.Now(), time.Now())
+	require.NoError(t, err)
+	require.False(t, table.Complete)
+	v, ok := table.Unit("2026-12-01", "UZS")
+	require.True(t, ok)
+	require.Equal(t, "187/5000", v.String()) // ровно 0.0374
+	_, ok = table.Unit("2026-12-01", "ZZZ")
+	require.False(t, ok)
+	v, ok = table.Unit("2026-12-02", "KZT")
+	require.True(t, ok)
+	require.Equal(t, "1/1", v.String())
+
+	for _, body := range []string{"", "{}", "[]", `{"base":"KZT"}`, `{"days":{}}`} {
+		c, _ := serve(t, http.StatusOK, body)
+		_, err := c.Table(context.Background(), time.Now(), time.Now())
+		require.ErrorIs(t, err, apperr.ErrRateUnavailable, body)
+	}
+}
