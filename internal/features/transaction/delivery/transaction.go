@@ -14,7 +14,8 @@ type TransactionService interface {
 	Create(ctx context.Context, userID int64, key string, t model.Transaction) (model.Transaction, bool, error)
 	Get(ctx context.Context, userID, id int64) (model.Transaction, error)
 	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
-	ChangeCategory(ctx context.Context, userID, id, categoryID int64, remember bool) (model.Transaction, error)
+	Update(ctx context.Context, userID, id int64, p model.TransactionPatch, remember bool) (model.Transaction, error)
+	Delete(ctx context.Context, userID, id int64) error
 }
 
 type TransactionHandler struct {
@@ -78,24 +79,43 @@ func (h *TransactionHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, toTransactionResponse(t))
 }
 
-func (h *TransactionHandler) ChangeCategory(c *gin.Context) {
+func (h *TransactionHandler) Update(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {
 		return
 	}
 
-	var req schema.ChangeCategoryRequest
+	var req schema.UpdateTransactionRequest
 	if !httpx.BindJSON(c, &req) {
 		return
 	}
 
-	t, err := h.svc.ChangeCategory(c.Request.Context(), httpx.UserID(c), id, req.CategoryID, req.Remember)
+	t, err := h.svc.Update(c.Request.Context(), httpx.UserID(c), id, model.TransactionPatch{
+		CategoryID:  req.CategoryID,
+		Amount:      req.Amount,
+		OccurredAt:  req.OccurredAt,
+		Description: req.Description,
+	}, req.Remember)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
 
 	c.JSON(http.StatusOK, toTransactionResponse(t))
+}
+
+func (h *TransactionHandler) Delete(c *gin.Context) {
+	id, ok := httpx.ParamID(c, "id")
+	if !ok {
+		return
+	}
+
+	if err := h.svc.Delete(c.Request.Context(), httpx.UserID(c), id); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
 }
 
 func (h *TransactionHandler) List(c *gin.Context) {
@@ -145,5 +165,6 @@ func Register(r gin.IRoutes, svc TransactionService) {
 	r.POST("/transactions", h.Create)
 	r.GET("/transactions", h.List)
 	r.GET("/transactions/:id", h.Get)
-	r.PATCH("/transactions/:id", h.ChangeCategory)
+	r.PATCH("/transactions/:id", h.Update)
+	r.DELETE("/transactions/:id", h.Delete)
 }

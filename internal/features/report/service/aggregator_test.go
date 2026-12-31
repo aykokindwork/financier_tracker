@@ -32,6 +32,11 @@ func TestAggregator_EventTypes(t *testing.T) {
 	minus := model.TotalDelta{UserID: 1, AccountID: 2, CategoryID: 3, OccurredAt: day1, Amount: -500, Count: -1}
 	plus := model.TotalDelta{UserID: 1, AccountID: 2, CategoryID: 4, OccurredAt: day1, Amount: 500, Count: 1}
 
+	gone := model.TotalDelta{UserID: 1, AccountID: 2, CategoryID: 4, OccurredAt: day1, Amount: -500, Count: -1}
+	const updated = `{"old":{"user_id":1,"account_id":2,"category_id":3,"amount":500,"occurred_at":"2026-12-01T00:00:00Z"},
+		"new":{"user_id":1,"account_id":2,"category_id":4,"amount":70,"occurred_at":"2027-01-01T00:00:00Z"}}`
+	moved := model.TotalDelta{UserID: 1, AccountID: 2, CategoryID: 4, OccurredAt: day1.AddDate(0, 1, 0), Amount: 70, Count: 1}
+
 	for name, tc := range map[string]struct {
 		eventType, payload string
 		want               [][]model.TotalDelta
@@ -39,7 +44,9 @@ func TestAggregator_EventTypes(t *testing.T) {
 	}{
 		"created":          {"transaction.created", payload, [][]model.TotalDelta{{plus}}, nil},
 		"category changed": {"transaction.category_changed", payload, [][]model.TotalDelta{{minus, plus}}, nil},
-		"unknown type":     {"transaction.deleted", payload, nil, apperr.ErrEventUnknownType},
+		"deleted":          {"transaction.deleted", payload, [][]model.TotalDelta{{gone}}, nil},
+		"updated":          {"transaction.updated", updated, [][]model.TotalDelta{{minus, moved}}, nil},
+		"unknown type":     {"transaction.exploded", payload, nil, apperr.ErrEventUnknownType},
 		"no type":          {"", payload, nil, apperr.ErrEventUnknownType},
 		"bad payload":      {"transaction.created", "{", nil, apperr.ErrEventInvalid},
 	} {

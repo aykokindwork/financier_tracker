@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	categorymodel "github.com/aykokindwork/financier_tracker/internal/features/category/model"
@@ -54,9 +55,9 @@ func (r *TransactionRepository) CreateIdempotent(
 	}
 
 	var existing model.Transaction
-	err = r.db.WithContext(ctx).
-		Where("user_id = ? AND idempotency_key = ?", t.UserID, *t.IdempotencyKey).
-		First(&existing).Error
+	err = r.db.WithContext(ctx).Unscoped(). // ключ удалённой операции тоже занят
+						Where("user_id = ? AND idempotency_key = ?", t.UserID, *t.IdempotencyKey).
+						First(&existing).Error
 	return existing, false, storerr.Find(err)
 }
 
@@ -167,10 +168,10 @@ func (r *TransactionRepository) HashesByKeys(
 		IdempotencyKey string
 		RequestHash    string
 	}
-	err := r.db.WithContext(ctx).Model(&model.Transaction{}).
-		Select("idempotency_key, request_hash").
-		Where("user_id = ? AND idempotency_key IN ?", userID, keys).
-		Scan(&found).Error
+	err := r.db.WithContext(ctx).Unscoped().Model(&model.Transaction{}). // удалённые для импорта это тоже повтор
+										Select("idempotency_key, request_hash").
+										Where("user_id = ? AND idempotency_key IN ?", userID, keys).
+										Scan(&found).Error
 	if err != nil {
 		return nil, err
 	}
@@ -183,35 +184,30 @@ func (r *TransactionRepository) HashesByKeys(
 	return out, nil
 }
 
-const insertCategoryEvent = `INSERT INTO outbox_events (event_type, user_id, trace_parent, payload)
-SELECT 'transaction.category_changed', user_id, ?, jsonb_build_object(
-    'transaction_id', id, 'user_id', user_id, 'account_id', account_id, 'old_category_id', ?::bigint,
-    'category_id', category_id, 'kind', kind, 'amount', amount, 'occurred_at', occurred_at)
-FROM transactions WHERE id = ?`
-
-// ChangeCategory меняет категорию операции, а если remember не пустой, запоминает правило.
-// Операция, событие и правило пишутся в одной транзакции.
-func (r *TransactionRepository) ChangeCategory(
+// Update меняет присланные поля, а если remember не пустой, запоминает правило для категории.
+// Операция, событие и правило пишутся в одной транзакции. request_hash остаётся прежним:
+// по нему повторный импорт узнаёт исправленную операцию.
+func (r *TransactionRepository) Update(
 	ctx context.Context,
-	userID, id, categoryID int64,
+	userID, id int64,
+	p model.TransactionPatch,
 	remember *categorymodel.RuleKey,
 ) (model.Transaction, error) {
 	var t model.Transaction
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// Блокируем строку: иначе два одновременных запроса прочитают одну старую категорию
-		// и сумма вычтется из неё дважды.
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND user_id = ?", id, userID).First(&t).Error
-		if err != nil {
-			return storerr.Find(err)
+		if err := lock(tx, userID, id, &t); err != nil {
+			return err
 		}
 
-		if old := t.CategoryID; old != categoryID {
-			if err := tx.Model(&t).Update("category_id", categoryID).Error; err != nil {
-				return err
-			}
+		old := t.EventData()
+		apply(&t, p)
+		if err := tx.Select("category_id", "amount", "occurred_at", "description").Updates(&t).Error; err != nil {
+			return err
+		}
 
-			if err := tx.Exec(insertCategoryEvent, tracing.Inject(ctx), old, id).Error; err != nil {
+		if updated := t.EventData(); updated != old { // описание на суммы не влияет, событие не нужно
+			ev := model.TransactionUpdated{Old: old, New: updated}
+			if err := insertEvent(ctx, tx, model.EventTransactionUpdated, userID, ev); err != nil {
 				return err
 			}
 		}
@@ -222,11 +218,63 @@ func (r *TransactionRepository) ChangeCategory(
 
 		return tx.Exec(`INSERT INTO category_rules (user_id, merchant_key, kind, category_id) VALUES (?, ?, ?, ?)
 			ON CONFLICT (user_id, merchant_key, kind) DO UPDATE SET category_id = EXCLUDED.category_id`,
-			userID, remember.MerchantKey, remember.Kind, categoryID).Error
+			userID, remember.MerchantKey, remember.Kind, t.CategoryID).Error
 	})
 	if err != nil {
 		return model.Transaction{}, err
 	}
 
 	return t, nil
+}
+
+// Delete помечает операцию удалённой и в той же транзакции пишет событие.
+func (r *TransactionRepository) Delete(ctx context.Context, userID, id int64) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var t model.Transaction
+		if err := lock(tx, userID, id, &t); err != nil {
+			return err
+		}
+
+		if err := tx.Delete(&t).Error; err != nil {
+			return err
+		}
+
+		return insertEvent(ctx, tx, model.EventTransactionDeleted, userID, t.EventData())
+	})
+}
+
+// lock читает операцию и держит её до конца транзакции. Иначе два одновременных запроса
+// увидели бы одни и те же старые значения, и сумма вычлась бы дважды.
+func lock(tx *gorm.DB, userID, id int64, t *model.Transaction) error {
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ? AND user_id = ?", id, userID).First(t).Error
+	return storerr.Find(err)
+}
+
+func apply(t *model.Transaction, p model.TransactionPatch) {
+	if p.CategoryID != nil {
+		t.CategoryID = *p.CategoryID
+	}
+
+	if p.Amount != nil {
+		t.Amount = *p.Amount
+	}
+
+	if p.OccurredAt != nil {
+		t.OccurredAt = *p.OccurredAt
+	}
+
+	if p.Description != nil {
+		t.Description = *p.Description
+	}
+}
+
+func insertEvent(ctx context.Context, tx *gorm.DB, eventType string, userID int64, event any) error {
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+
+	return tx.Exec("INSERT INTO outbox_events (event_type, user_id, trace_parent, payload) VALUES (?, ?, ?, ?::jsonb)",
+		eventType, userID, tracing.Inject(ctx), string(payload)).Error
 }

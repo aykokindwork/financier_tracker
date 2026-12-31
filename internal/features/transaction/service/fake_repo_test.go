@@ -14,6 +14,7 @@ var ctx = context.Background()
 type fakeTxRepo struct {
 	created    []model.Transaction
 	lastFilter model.TransactionFilter
+	lastPatch  model.TransactionPatch
 }
 
 func (f *fakeTxRepo) CreateIdempotent(
@@ -45,11 +46,14 @@ func (f *fakeTxRepo) List(
 	return nil, nil
 }
 
-func (f *fakeTxRepo) ChangeCategory(
-	context.Context, int64, int64, int64, *categorymodel.RuleKey,
+func (f *fakeTxRepo) Update(
+	_ context.Context, _, _ int64, p model.TransactionPatch, _ *categorymodel.RuleKey,
 ) (model.Transaction, error) {
-	return model.Transaction{}, apperr.ErrNotFound
+	f.lastPatch = p
+	return model.Transaction{}, nil
 }
+
+func (f *fakeTxRepo) Delete(context.Context, int64, int64) error { return nil }
 
 // Эмулируют ownership-фильтр репозитория: чужое = ErrNotFound.
 type fakeAccounts map[int64]accountmodel.Account

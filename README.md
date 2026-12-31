@@ -23,6 +23,8 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 | GET/POST | /categories | категории (income/expense) |
 | POST | /transactions | создание, обязателен заголовок Idempotency-Key |
 | GET | /transactions, /transactions/:id | список (фильтры, limit/offset) и одна транзакция |
+| PATCH | /transactions/:id | изменить `amount`, `occurred_at`, `description`, `category_id`: меняются только присланные поля |
+| DELETE | /transactions/:id | удалить, ответ 204 |
 
 ## Принятые решения
 - **Деньги** хранятся целым числом в минимальных единицах (BIGINT), float нигде нет.
@@ -32,6 +34,8 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 - **Идемпотентность**: `Idempotency-Key` + уникальный индекс `(user_id, key)` и `INSERT ... ON CONFLICT DO NOTHING`;
   хеш тела запроса отличает повтор от «того же ключа с другими данными» (409).
   Проверено тестом на 10 одновременных запросов.
+- **Удаление мягкое** (`deleted_at`): повторная загрузка той же выписки не вернёт удалённую операцию и не затрёт исправленную.
+  Каждый новый SQL-запрос к `transactions` должен сам отсекать `deleted_at IS NOT NULL`, GORM делает это только для модели.
 
 ## Импорт CSV
 `POST /transactions/import`, multipart-поле `file`, заголовки `Authorization` и `Idempotency-Key`.
@@ -81,7 +85,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 старые операции не меняются. Для доходов и расходов правила отдельные.
 
 **Повторная загрузка** безопасна, в том числе на другом языке, `Idempotency-Key` не нужен. Ключ операции: счёт, дата, сумма со знаком, вид
-и порядковый номер среди одинаковых. Повтор остаётся дублем и после смены категории.
+и порядковый номер среди одинаковых. Повтор остаётся дублем и после правки или удаления операции.
 
 Ограничения:
 - правило для названия, которое Kaspi переводит («Зарплата» / `Salary` / «Жалақы»), действует только на этом языке;
@@ -110,8 +114,8 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 2. Relay отправляет события в Kafka, топик `transactions.events`, ключ `user_id`.
 3. Consumer `aggregates` обновляет `monthly_totals`, дубли отсекает по `processed_events`.
 
-События: `transaction.created` прибавляет сумму, `transaction.category_changed` вычитает её из старой категории
-и прибавляет к новой.
+События: `transaction.created` прибавляет сумму, `transaction.deleted` вычитает, `transaction.updated` вычитает старую
+и прибавляет новую. Порядок не важен. `transaction.category_changed` больше не отправляется, но старые события обрабатываются.
 
 Пока Kafka недоступна, операции принимаются, события ждут в outbox.
 Доставка at-least-once.

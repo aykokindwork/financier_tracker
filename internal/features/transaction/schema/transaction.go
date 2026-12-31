@@ -18,9 +18,25 @@ type CreateTransactionRequest struct {
 	Description string     `json:"description" binding:"max=500"`
 }
 
-type ChangeCategoryRequest struct {
-	CategoryID int64 `json:"category_id" binding:"required,gt=0"`
-	Remember   bool  `json:"remember"`
+// UpdateTransactionRequest: указатели отличают «поле не прислали» от «прислали пустое».
+type UpdateTransactionRequest struct {
+	CategoryID  *int64     `json:"category_id" binding:"omitempty,gt=0"`
+	Amount      *int64     `json:"amount"`
+	OccurredAt  *time.Time `json:"occurred_at"`
+	Description *string    `json:"description" binding:"omitempty,max=500"`
+	Remember    bool       `json:"remember"`
+}
+
+func (r *UpdateTransactionRequest) Validate() error {
+	if r.Remember && r.CategoryID == nil {
+		return apperr.ErrRememberCategory
+	}
+
+	if r.CategoryID == nil && r.Amount == nil && r.OccurredAt == nil && r.Description == nil {
+		return apperr.ErrNothingToUpdate
+	}
+
+	return nil
 }
 
 type ListTransactionsQuery struct {

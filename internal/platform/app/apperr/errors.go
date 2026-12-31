@@ -26,6 +26,8 @@ var (
 	ErrAccountNotFound   = New(KindNotFound, "account_not_found", "account not found")
 	ErrCategoryNotFound  = New(KindNotFound, "category_not_found", "category not found")
 	ErrCategoryKind      = New(KindInvalid, "category_kind_mismatch", "new category must have the same kind as the transaction")
+	ErrNothingToUpdate   = New(KindInvalid, "nothing_to_update", "send at least one of: category_id, amount, occurred_at, description")
+	ErrRememberCategory  = New(KindInvalid, "remember_without_category", "remember requires category_id")
 	ErrNothingToRemember = New(KindInvalid, "nothing_to_remember", "transaction has no description, remember is not possible")
 )
 

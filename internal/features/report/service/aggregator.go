@@ -47,13 +47,24 @@ func (a *Aggregator) Handle(ctx context.Context, m kafkax.Message) error {
 // Текст ошибки JSON не передаём: в нём бывают значения из тела, например сумма.
 func totalDeltas(eventType string, payload []byte) ([]model.TotalDelta, error) {
 	switch eventType {
-	case transactionmodel.EventTransactionCreated:
-		var ev transactionmodel.TransactionCreated
+	case transactionmodel.EventTransactionCreated, transactionmodel.EventTransactionDeleted:
+		var ev transactionmodel.EventData
 		if json.Unmarshal(payload, &ev) != nil {
 			return nil, apperr.ErrEventInvalid
 		}
 
-		return []model.TotalDelta{newDelta(ev, ev.CategoryID, 1)}, nil
+		if eventType == transactionmodel.EventTransactionDeleted {
+			return []model.TotalDelta{newDelta(ev, -1)}, nil
+		}
+
+		return []model.TotalDelta{newDelta(ev, 1)}, nil
+	case transactionmodel.EventTransactionUpdated:
+		var ev transactionmodel.TransactionUpdated
+		if json.Unmarshal(payload, &ev) != nil {
+			return nil, apperr.ErrEventInvalid
+		}
+
+		return []model.TotalDelta{newDelta(ev.Old, -1), newDelta(ev.New, 1)}, nil
 	case transactionmodel.EventTransactionCategory:
 		var ev transactionmodel.TransactionCategoryChanged
 		if json.Unmarshal(payload, &ev) != nil {
@@ -61,21 +72,20 @@ func totalDeltas(eventType string, payload []byte) ([]model.TotalDelta, error) {
 		}
 
 		// Из старой категории вычитаем, к новой прибавляем.
-		return []model.TotalDelta{
-			newDelta(ev.TransactionCreated, ev.OldCategoryID, -1),
-			newDelta(ev.TransactionCreated, ev.CategoryID, 1),
-		}, nil
+		old := ev.EventData
+		old.CategoryID = ev.OldCategoryID
+		return []model.TotalDelta{newDelta(old, -1), newDelta(ev.EventData, 1)}, nil
 	default:
 		return nil, fmt.Errorf("%w: %q", apperr.ErrEventUnknownType, eventType)
 	}
 }
 
-// newDelta: sign 1 добавляет операцию в категорию, -1 убирает.
-func newDelta(ev transactionmodel.TransactionCreated, categoryID, sign int64) model.TotalDelta {
+// newDelta: sign 1 прибавляет операцию к суммам, -1 вычитает.
+func newDelta(ev transactionmodel.EventData, sign int64) model.TotalDelta {
 	return model.TotalDelta{
 		UserID:     ev.UserID,
 		AccountID:  ev.AccountID,
-		CategoryID: categoryID,
+		CategoryID: ev.CategoryID,
 		OccurredAt: ev.OccurredAt,
 		Amount:     sign * ev.Amount,
 		Count:      sign,

@@ -135,3 +135,19 @@ func TestTransactionList_ClampsLimit(t *testing.T) {
 		require.Equal(t, want, repo.lastFilter.Limit, "limit %d", in)
 	}
 }
+
+func TestUpdate_AmountAndTime(t *testing.T) {
+	repo := &fakeTxRepo{}
+	s := NewTransactionService(repo, fakeAccounts{}, fakeCategories{})
+	for _, amount := range []int64{0, -5} {
+		_, err := s.Update(ctx, 1, 1, model.TransactionPatch{Amount: &amount}, false)
+		require.ErrorIs(t, err, apperr.ErrInvalidAmount)
+	}
+
+	// Postgres округлил бы это время до 1 января, а событие осталось бы в декабре.
+	at := time.Date(2026, 12, 31, 23, 59, 59, 999_999_900, time.UTC)
+	_, err := s.Update(ctx, 1, 1, model.TransactionPatch{OccurredAt: &at}, false)
+	require.NoError(t, err)
+	require.Equal(t, at.Truncate(time.Microsecond), *repo.lastPatch.OccurredAt)
+	require.Nil(t, repo.lastPatch.Amount)
+}
