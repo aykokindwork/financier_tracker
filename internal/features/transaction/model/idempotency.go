@@ -25,7 +25,8 @@ func RequestHash(t Transaction) string {
 		Amount      int64  `json:"m"`
 		OccurredAt  string `json:"o"`
 		Description string `json:"d"`
-	}{t.AccountID, t.CategoryID, t.Amount, occurred, t.Description})
+		Transfer    *int64 `json:"t,omitempty"` // у обычных операций отпечаток прежний, старые ключи работают
+	}{t.AccountID, t.CategoryID, t.Amount, occurred, t.Description, t.TransferAccountID})
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:])
 }

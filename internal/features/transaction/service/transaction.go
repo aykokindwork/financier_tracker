@@ -29,6 +29,7 @@ type AccountReader interface {
 
 type CategoryReader interface {
 	GetByID(ctx context.Context, userID, id int64) (categorymodel.Category, error)
+	Ensure(ctx context.Context, userID int64, want []categorymodel.Category) (map[string]categorymodel.Category, error)
 }
 
 type TransactionService struct {
@@ -83,9 +84,15 @@ func (s *TransactionService) Create(
 		return model.Transaction{}, false, err
 	}
 
-	t.UserID = userID
 	t.Kind = cat.Kind
+	return s.save(ctx, userID, key, hash, t)
+}
 
+// save записывает операцию один раз на каждый Idempotency-Key. replayed: такая уже была.
+func (s *TransactionService) save(
+	ctx context.Context, userID int64, key, hash string, t model.Transaction,
+) (stored model.Transaction, replayed bool, err error) {
+	t.UserID = userID
 	if t.OccurredAt.IsZero() {
 		t.OccurredAt = time.Now()
 	}
@@ -133,6 +140,17 @@ func (s *TransactionService) Update(
 		// а на границе месяца и разный месяц.
 		at := p.OccurredAt.UTC().Truncate(time.Microsecond)
 		p.OccurredAt = &at
+	}
+
+	if p.TransferAccountID != nil && *p.TransferAccountID != 0 {
+		t, err := s.repo.GetByID(ctx, userID, id)
+		if err != nil {
+			return model.Transaction{}, err
+		}
+
+		if err := s.checkTransfer(ctx, userID, t.AccountID, *p.TransferAccountID); err != nil {
+			return model.Transaction{}, err
+		}
 	}
 
 	var rule *categorymodel.RuleKey

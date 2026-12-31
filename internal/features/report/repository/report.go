@@ -28,7 +28,7 @@ func (r *ReportRepository) ByCategory(
 		Select("t.category_id, c.name AS category, t.kind, a.currency, SUM(t.amount)::bigint AS total, COUNT(*) AS count").
 		Joins("JOIN accounts a ON a.id = t.account_id").
 		Joins("JOIN categories c ON c.id = t.category_id").
-		Where("t.user_id = ? AND t.deleted_at IS NULL", userID)
+		Where("t.user_id = ? AND t.deleted_at IS NULL AND t.transfer_account_id IS NULL", userID)
 	if f.From != nil {
 		q = q.Where("t.occurred_at >= ?", *f.From)
 	}
@@ -67,7 +67,7 @@ func (r *ReportRepository) ByDay(ctx context.Context, userID int64, from, to tim
 			"t.kind, a.currency, SUM(t.amount)::bigint AS total, COUNT(*) AS count").
 		Joins("JOIN accounts a ON a.id = t.account_id").
 		Joins("JOIN categories c ON c.id = t.category_id").
-		Where("t.user_id = ? AND t.deleted_at IS NULL AND t.occurred_at >= ? AND t.occurred_at < ?", userID, from, to).
+		Where("t.user_id = ? AND t.deleted_at IS NULL AND t.transfer_account_id IS NULL AND t.occurred_at >= ? AND t.occurred_at < ?", userID, from, to).
 		Group("1, t.category_id, c.name, t.kind, a.currency").
 		Scan(&out).Error
 	return out, err

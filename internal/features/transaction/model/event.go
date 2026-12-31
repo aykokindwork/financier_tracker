@@ -34,6 +34,24 @@ type TransactionCategoryChanged struct {
 	OldCategoryID int64 `json:"old_category_id"`
 }
 
+// ChangeEvent выбирает событие после правки. Перевода для отчётов нет, поэтому операция,
+// ставшая переводом, для них удалена, а переставшая им быть создана. Пустой eventType: сообщать нечего.
+func ChangeEvent(old, updated Transaction) (eventType string, event any) {
+	before, after := old.EventData(), updated.EventData()
+	switch wasTransfer, isTransfer := old.TransferAccountID != nil, updated.TransferAccountID != nil; {
+	case wasTransfer && isTransfer:
+		return "", nil
+	case isTransfer:
+		return EventTransactionDeleted, before
+	case wasTransfer:
+		return EventTransactionCreated, after
+	case before == after: // изменилось только описание
+		return "", nil
+	default:
+		return EventTransactionUpdated, TransactionUpdated{Old: before, New: after}
+	}
+}
+
 func (t Transaction) EventData() EventData {
 	return EventData{
 		TransactionID: t.ID,

@@ -67,6 +67,12 @@ func (f fakeAccounts) GetByID(_ context.Context, userID, id int64) (accountmodel
 	return a, nil
 }
 
+func (f fakeCategories) Ensure(
+	_ context.Context, _ int64, want []categorymodel.Category,
+) (map[string]categorymodel.Category, error) {
+	return map[string]categorymodel.Category{want[0].Name: want[0]}, nil
+}
+
 type fakeCategories map[int64]categorymodel.Category
 
 func (f fakeCategories) GetByID(_ context.Context, userID, id int64) (categorymodel.Category, error) {

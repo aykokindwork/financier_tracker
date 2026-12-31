@@ -22,14 +22,14 @@ func (r *AccountRepository) Create(ctx context.Context, a *model.Account) error 
 	return storerr.Create(r.db.WithContext(ctx).Create(a).Error)
 }
 
-// balances считает баланс: точка отсчёта плюс доходы и минус расходы после неё, но раньше until.
+// balances считает баланс: точка отсчёта плюс движения денег после неё, но раньше until.
 // Счёт без точки отсчёта начинается с нуля и берёт все операции.
 const balances = `SELECT a.*, (COALESCE(a.opening_amount, 0) + COALESCE(t.sum, 0))::bigint AS balance
 FROM accounts a
 LEFT JOIN LATERAL (
-    SELECT SUM(CASE kind WHEN 'income' THEN amount ELSE -amount END) AS sum
-    FROM transactions
-    WHERE account_id = a.id AND deleted_at IS NULL AND occurred_at < ?
+    SELECT SUM(amount) AS sum
+    FROM account_movements
+    WHERE account_id = a.id AND occurred_at < ?
       AND occurred_at >= COALESCE((a.opening_date + 1)::timestamp AT TIME ZONE 'UTC', '-infinity')
 ) t ON true
 WHERE a.user_id = ?`

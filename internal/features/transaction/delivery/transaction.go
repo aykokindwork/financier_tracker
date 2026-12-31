@@ -12,6 +12,7 @@ import (
 
 type TransactionService interface {
 	Create(ctx context.Context, userID int64, key string, t model.Transaction) (model.Transaction, bool, error)
+	CreateTransfer(ctx context.Context, userID int64, key string, t model.Transaction) (model.Transaction, bool, error)
 	Get(ctx context.Context, userID, id int64) (model.Transaction, error)
 	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
 	Update(ctx context.Context, userID, id int64, p model.TransactionPatch, remember bool) (model.Transaction, error)
@@ -32,6 +33,8 @@ func toTransactionResponse(t model.Transaction) schema.TransactionResponse {
 		OccurredAt:  t.OccurredAt.UTC(),
 		Description: t.Description,
 		CreatedAt:   t.CreatedAt.UTC(),
+
+		TransferAccountID: t.TransferAccountID,
 	}
 }
 
@@ -52,6 +55,30 @@ func (h *TransactionHandler) Create(c *gin.Context) {
 	}
 
 	t, replayed, err := h.svc.Create(c.Request.Context(), httpx.UserID(c), c.GetHeader("Idempotency-Key"), in)
+	respondCreated(c, t, replayed, err)
+}
+
+func (h *TransactionHandler) CreateTransfer(c *gin.Context) {
+	var req schema.CreateTransferRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	in := model.Transaction{
+		AccountID:         req.FromAccountID,
+		TransferAccountID: &req.ToAccountID,
+		Amount:            req.Amount,
+		Description:       req.Description,
+	}
+	if req.OccurredAt != nil {
+		in.OccurredAt = *req.OccurredAt
+	}
+
+	t, replayed, err := h.svc.CreateTransfer(c.Request.Context(), httpx.UserID(c), c.GetHeader("Idempotency-Key"), in)
+	respondCreated(c, t, replayed, err)
+}
+
+func respondCreated(c *gin.Context, t model.Transaction, replayed bool, err error) {
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -95,6 +122,8 @@ func (h *TransactionHandler) Update(c *gin.Context) {
 		Amount:      req.Amount,
 		OccurredAt:  req.OccurredAt,
 		Description: req.Description,
+
+		TransferAccountID: req.TransferAccountID,
 	}, req.Remember)
 	if err != nil {
 		_ = c.Error(err)
@@ -163,6 +192,7 @@ func (h *TransactionHandler) List(c *gin.Context) {
 func Register(r gin.IRoutes, svc TransactionService) {
 	h := &TransactionHandler{svc: svc}
 	r.POST("/transactions", h.Create)
+	r.POST("/transfers", h.CreateTransfer)
 	r.GET("/transactions", h.List)
 	r.GET("/transactions/:id", h.Get)
 	r.PATCH("/transactions/:id", h.Update)

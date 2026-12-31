@@ -18,6 +18,14 @@ type CreateTransactionRequest struct {
 	Description string     `json:"description" binding:"max=500"`
 }
 
+type CreateTransferRequest struct {
+	FromAccountID int64      `json:"from_account_id" binding:"required,gt=0"`
+	ToAccountID   int64      `json:"to_account_id"   binding:"required,gt=0"`
+	Amount        int64      `json:"amount"`
+	OccurredAt    *time.Time `json:"occurred_at"`
+	Description   string     `json:"description" binding:"max=500"`
+}
+
 // UpdateTransactionRequest: указатели отличают «поле не прислали» от «прислали пустое».
 type UpdateTransactionRequest struct {
 	CategoryID  *int64     `json:"category_id" binding:"omitempty,gt=0"`
@@ -25,6 +33,9 @@ type UpdateTransactionRequest struct {
 	OccurredAt  *time.Time `json:"occurred_at"`
 	Description *string    `json:"description" binding:"omitempty,max=500"`
 	Remember    bool       `json:"remember"`
+
+	// Второй счёт: операция становится переводом. 0: снова обычная операция.
+	TransferAccountID *int64 `json:"transfer_account_id" binding:"omitempty,gte=0"`
 }
 
 func (r *UpdateTransactionRequest) Validate() error {
@@ -32,7 +43,8 @@ func (r *UpdateTransactionRequest) Validate() error {
 		return apperr.ErrRememberCategory
 	}
 
-	if r.CategoryID == nil && r.Amount == nil && r.OccurredAt == nil && r.Description == nil {
+	if r.CategoryID == nil && r.Amount == nil && r.OccurredAt == nil && r.Description == nil &&
+		r.TransferAccountID == nil {
 		return apperr.ErrNothingToUpdate
 	}
 
@@ -113,4 +125,6 @@ type TransactionResponse struct {
 	OccurredAt  time.Time `json:"occurred_at"`
 	Description string    `json:"description"`
 	CreatedAt   time.Time `json:"created_at"`
+
+	TransferAccountID *int64 `json:"transfer_account_id"` // null у обычной операции
 }

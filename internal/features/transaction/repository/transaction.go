@@ -45,6 +45,10 @@ func (r *TransactionRepository) CreateIdempotent(
 		}
 
 		created = true
+		if t.TransferAccountID != nil { // в отчёты перевод не входит
+			return nil
+		}
+
 		return tx.Exec(insertEvents+"transactions WHERE id = ?", tracing.Inject(ctx), t.ID).Error
 	})
 	if err != nil {
@@ -75,7 +79,7 @@ func (r *TransactionRepository) List(
 ) ([]model.Transaction, error) {
 	q := r.db.WithContext(ctx).Where("user_id = ?", userID)
 	if f.AccountID != nil {
-		q = q.Where("account_id = ?", *f.AccountID)
+		q = q.Where("(account_id = ? OR transfer_account_id = ?)", *f.AccountID, *f.AccountID)
 	}
 
 	if f.CategoryID != nil {
@@ -200,15 +204,14 @@ func (r *TransactionRepository) Update(
 			return err
 		}
 
-		old := t.EventData()
+		old := t
 		apply(&t, p)
-		if err := tx.Select("category_id", "amount", "occurred_at", "description").Updates(&t).Error; err != nil {
+		if err := tx.Select("category_id", "amount", "occurred_at", "description", "transfer_account_id").Updates(&t).Error; err != nil {
 			return err
 		}
 
-		if updated := t.EventData(); updated != old { // описание на суммы не влияет, событие не нужно
-			ev := model.TransactionUpdated{Old: old, New: updated}
-			if err := insertEvent(ctx, tx, model.EventTransactionUpdated, userID, ev); err != nil {
+		if eventType, event := model.ChangeEvent(old, t); eventType != "" {
+			if err := insertEvent(ctx, tx, eventType, userID, event); err != nil {
 				return err
 			}
 		}
@@ -240,6 +243,10 @@ func (r *TransactionRepository) Delete(ctx context.Context, userID, id int64) er
 			return err
 		}
 
+		if t.TransferAccountID != nil {
+			return nil
+		}
+
 		return insertEvent(ctx, tx, model.EventTransactionDeleted, userID, t.EventData())
 	})
 }
@@ -268,6 +275,13 @@ func apply(t *model.Transaction, p model.TransactionPatch) {
 	if p.Description != nil {
 		t.Description = *p.Description
 	}
+
+	if p.TransferAccountID != nil {
+		t.TransferAccountID = p.TransferAccountID
+		if *p.TransferAccountID == 0 {
+			t.TransferAccountID = nil
+		}
+	}
 }
 
 func insertEvent(ctx context.Context, tx *gorm.DB, eventType string, userID int64, event any) error {
@@ -280,11 +294,11 @@ func insertEvent(ctx context.Context, tx *gorm.DB, eventType string, userID int6
 		eventType, userID, tracing.Inject(ctx), string(payload)).Error
 }
 
-// SumByAccount это доходы минус расходы по счёту. from включительно, to нет.
+// SumByAccount это приход минус расход по счёту вместе с переводами. from включительно, to нет.
 func (r *TransactionRepository) SumByAccount(ctx context.Context, userID, accountID int64, from, to time.Time) (int64, error) {
 	var sum int64
-	err := r.db.WithContext(ctx).Model(&model.Transaction{}).
-		Select("COALESCE(SUM(CASE kind WHEN 'income' THEN amount ELSE -amount END), 0)::bigint").
+	err := r.db.WithContext(ctx).Table("account_movements").
+		Select("COALESCE(SUM(amount), 0)::bigint").
 		Where("user_id = ? AND account_id = ? AND occurred_at >= ? AND occurred_at < ?", userID, accountID, from, to).
 		Scan(&sum).Error
 	return sum, err

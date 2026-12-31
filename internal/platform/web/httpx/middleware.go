@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/metrics"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/audit"
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 )
 
@@ -113,12 +115,29 @@ func abortIfClientGone(c *gin.Context, err error) bool {
 	return true
 }
 
+// Валидатор называет поля так же, как клиент: from_account_id, а не FromAccountID.
+func init() {
+	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
+		v.RegisterTagNameFunc(fieldName)
+	}
+}
+
+func fieldName(f reflect.StructField) string {
+	for _, tag := range []string{"json", "form"} {
+		if name, _, _ := strings.Cut(f.Tag.Get(tag), ","); name != "" && name != "-" {
+			return name
+		}
+	}
+
+	return f.Name
+}
+
 func Invalid(c *gin.Context, err error) {
 	msg := "invalid request body"
 	var ve validator.ValidationErrors
 	if errors.As(err, &ve) && len(ve) > 0 {
 		f := ve[0]
-		msg = strings.ToLower(f.Field()) + " is invalid (" + f.Tag() + ")"
+		msg = f.Field() + " is invalid (" + f.Tag() + ")"
 	}
 
 	_ = c.Error(apperr.New(apperr.KindInvalid, "invalid_request", msg))

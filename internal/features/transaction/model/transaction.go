@@ -18,7 +18,11 @@ type Transaction struct {
 	CreatedAt      time.Time
 	IdempotencyKey *string
 	RequestHash    *string
-	DeletedAt      gorm.DeletedAt // с этим типом GORM сам прячет удалённые операции
+
+	// TransferAccountID это второй счёт перевода между своими счетами, nil у обычной операции.
+	// Расход: деньги ушли на него, доход: пришли с него. В отчёты о доходах и расходах переводы не входят.
+	TransferAccountID *int64
+	DeletedAt         gorm.DeletedAt // с этим типом GORM сам прячет удалённые операции
 }
 
 // TransactionPatch: nil значит «поле не меняем».
@@ -27,6 +31,8 @@ type TransactionPatch struct {
 	Amount      *int64
 	OccurredAt  *time.Time
 	Description *string
+
+	TransferAccountID *int64 // 0: это больше не перевод
 }
 
 type TransactionFilter struct {
