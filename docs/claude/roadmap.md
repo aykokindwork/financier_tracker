@@ -41,7 +41,7 @@ internal/
     rates/         клиент сервиса курсов: кэш, singleflight, повторы
     ratesvc/       сам сервис курсов: банк, загрузка, база, HTTP
   platform/
-    app/           apperr, config, breaker, csvfile
+    app/           apperr, config, breaker, ratelimit, csvfile
     brokers/       kafkax
     storage/       postgres, mongox, storerr
     web/           httpx, audit
@@ -100,7 +100,7 @@ model/        доменные структуры
 - [x] Consumer повторяет ошибку обработки бесконечно и стопорит партицию: лимит попыток и dead-letter topic.
 - [ ] Очистка старых `outbox_events` и `processed_events`.
 - [x] Метрики отставания: неотправленные события и consumer lag.
-- [ ] Ограничение попыток логина.
+- [x] Ограничение попыток логина.
 - [ ] Таймауты HTTP-сервера, кроме `ReadHeaderTimeout`.
 
 ### 4. Доставка

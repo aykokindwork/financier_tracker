@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -62,6 +63,7 @@ var statusByKind = map[apperr.Kind]int{
 	apperr.KindConflict:        http.StatusConflict,
 	apperr.KindPayloadTooLarge: http.StatusRequestEntityTooLarge,
 	apperr.KindUnavailable:     http.StatusServiceUnavailable,
+	apperr.KindTooManyRequests: http.StatusTooManyRequests,
 }
 
 func ErrorHandler() gin.HandlerFunc {
@@ -76,6 +78,11 @@ func ErrorHandler() gin.HandlerFunc {
 		var ae *apperr.Error
 		if errors.As(err, &ae) {
 			if status, ok := statusByKind[ae.Kind]; ok {
+				var later *apperr.RetryLater
+				if errors.As(err, &later) {
+					c.Header("Retry-After", strconv.Itoa(int(math.Ceil(later.After.Seconds()))))
+				}
+
 				c.JSON(status, gin.H{"error": gin.H{
 					"code":    ae.Code,
 					"message": ae.Message,

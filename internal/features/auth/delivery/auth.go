@@ -12,7 +12,7 @@ import (
 
 type AuthService interface {
 	Register(ctx context.Context, email, password string) (model.User, error)
-	Login(ctx context.Context, email, password string) (string, error)
+	Login(ctx context.Context, ip, email, password string) (string, error)
 	ParseToken(token string) (int64, error)
 }
 
@@ -43,7 +43,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	token, err := h.svc.Login(c.Request.Context(), req.Email, req.Password)
+	token, err := h.svc.Login(c.Request.Context(), c.ClientIP(), req.Email, req.Password)
 	if err != nil {
 		_ = c.Error(err)
 		return

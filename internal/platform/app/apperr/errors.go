@@ -11,6 +11,7 @@ var (
 	ErrUnauthorized       = New(KindUnauthorized, "unauthorized", "unauthorized")
 	ErrInvalidCredentials = New(KindUnauthorized, "invalid_credentials", "invalid credentials")
 	ErrPasswordTooLong    = New(KindInvalid, "password_too_long", "password must be at most 72 bytes")
+	ErrTooManyAttempts    = New(KindTooManyRequests, "too_many_attempts", "too many attempts, try again later")
 )
 
 // Accounts / Categories
