@@ -10,12 +10,16 @@ import (
 	"testing"
 	"time"
 
+	auditrepository "github.com/aykokindwork/financier_tracker/internal/features/audit/repository"
+	auditservice "github.com/aykokindwork/financier_tracker/internal/features/audit/service"
+	outboxrepository "github.com/aykokindwork/financier_tracker/internal/features/outbox/repository"
+	outboxservice "github.com/aykokindwork/financier_tracker/internal/features/outbox/service"
+	reportrepository "github.com/aykokindwork/financier_tracker/internal/features/report/repository"
+	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 	"github.com/aykokindwork/financier_tracker/internal/platform/storage/mongox"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/audit"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
-	"github.com/aykokindwork/financier_tracker/internal/repository"
-	"github.com/aykokindwork/financier_tracker/internal/service"
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -68,8 +72,8 @@ func TestPipelineDB_KafkaToTotals(t *testing.T) {
 
 	producer := kafkax.NewProducer([]string{kafkaAddr}, topic)
 	consumer := kafkax.NewConsumer([]string{kafkaAddr}, topic, topic)
-	relay := service.NewRelay(repository.NewOutboxRepository(e.db), producer)
-	agg := service.NewAggregator(repository.NewAggregateRepository(e.db))
+	relay := outboxservice.NewRelay(outboxrepository.NewOutboxRepository(e.db), producer)
+	agg := reportservice.NewAggregator(reportrepository.NewAggregateRepository(e.db))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
@@ -104,6 +108,7 @@ func TestPipelineDB_KafkaToTotals(t *testing.T) {
 		return err == nil && got.Total == 350 && got.Count == 2
 	}, 30*time.Second, 200*time.Millisecond)
 
+	waitDLQ(t, topic, func(l []kafkax.DeadLetter) bool { return len(l) > 0 })
 	letters := listDLQ(t, topic)
 	require.Len(t, letters, 3)
 	for i, code := range []string{"event_invalid", "event_unknown_type", "account_not_found"} {
@@ -126,7 +131,7 @@ func TestPipelineDB_AuditToMongo(t *testing.T) {
 	client, err := mongox.Open("mongodb://localhost:27017")
 	require.NoError(t, err)
 	coll := client.Database("finance_test").Collection(topic)
-	store := service.NewAuditStore(repository.NewAuditRepository(coll))
+	store := auditservice.NewAuditStore(auditrepository.NewAuditRepository(coll))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup

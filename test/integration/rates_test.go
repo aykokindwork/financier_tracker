@@ -12,22 +12,22 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	ratemodel "github.com/aykokindwork/financier_tracker/internal/features/rate/model"
+	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
 	"github.com/aykokindwork/financier_tracker/internal/integration/rates"
 	"github.com/aykokindwork/financier_tracker/internal/integration/ratesvc"
 	"github.com/aykokindwork/financier_tracker/internal/integration/ratesvc/fakebank"
-	"github.com/aykokindwork/financier_tracker/internal/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/testutil"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
-	"github.com/aykokindwork/financier_tracker/internal/service"
 )
 
 // testRates это источник курсов, который тест может подменить. По умолчанию курсов нет.
-type testRates struct{ service.MonthRates }
+type testRates struct{ reportservice.MonthRates }
 
-func (r *testRates) Month(ctx context.Context, day time.Time) (model.RateTable, error) {
+func (r *testRates) Month(ctx context.Context, day time.Time) (ratemodel.RateTable, error) {
 	if r.MonthRates == nil {
-		return model.RateTable{}, apperr.ErrRateUnavailable
+		return ratemodel.RateTable{}, apperr.ErrRateUnavailable
 	}
 
 	return r.MonthRates.Month(ctx, day)

@@ -52,24 +52,31 @@ func groupOffsets(ctx context.Context, cl *kafka.Client, topic, group string) ([
 	}
 
 	// Сначала подтверждённое, потом границы: иначе между запросами next мог бы обогнать end.
-	fetched, err := cl.OffsetFetch(ctx, &kafka.OffsetFetchRequest{
-		GroupID: group, Topics: map[string][]int{topic: ids},
-	})
-	if err == nil {
-		err = fetched.Error
-	}
-
-	if err != nil {
-		return nil, fmt.Errorf("offsets of group %s: %w", group, err)
-	}
-
 	committed := map[int]int64{}
-	for _, p := range fetched.Topics[topic] {
-		if p.Error != nil {
-			return nil, fmt.Errorf("offsets of group %s: %w", group, p.Error)
+	err = waitCoordinator(ctx, func() error {
+		fetched, err := cl.OffsetFetch(ctx, &kafka.OffsetFetchRequest{
+			GroupID: group, Topics: map[string][]int{topic: ids},
+		})
+		if err == nil {
+			err = fetched.Error
 		}
 
-		committed[p.Partition] = p.CommittedOffset
+		if err != nil {
+			return err
+		}
+
+		for _, p := range fetched.Topics[topic] {
+			if p.Error != nil {
+				return p.Error
+			}
+
+			committed[p.Partition] = p.CommittedOffset
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("offsets of group %s: %w", group, err)
 	}
 
 	var reqs []kafka.OffsetRequest

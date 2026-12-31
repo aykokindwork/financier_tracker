@@ -14,13 +14,16 @@ import (
 
 	promtest "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/segmentio/kafka-go"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	outboxrepository "github.com/aykokindwork/financier_tracker/internal/features/outbox/repository"
+	outboxservice "github.com/aykokindwork/financier_tracker/internal/features/outbox/service"
+	reportrepository "github.com/aykokindwork/financier_tracker/internal/features/report/repository"
+	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/metrics"
-	"github.com/aykokindwork/financier_tracker/internal/repository"
-	"github.com/aykokindwork/financier_tracker/internal/service"
 )
 
 func openDLQ(t *testing.T, topic string) *kafkax.DLQ {
@@ -35,6 +38,22 @@ func listDLQ(t *testing.T, topic string) []kafkax.DeadLetter {
 	letters, err := openDLQ(t, topic).List(context.Background())
 	require.NoError(t, err)
 	return letters
+}
+
+// waitDLQ ждёт, пока список событий в DLQ не станет таким, как нужно. Ошибка значит «ещё рано»:
+// клиент Kafka не сразу узнаёт о топике, который тест только что создал.
+func waitDLQ(t *testing.T, topic string, ready func([]kafkax.DeadLetter) bool) {
+	t.Helper()
+	dlq := openDLQ(t, topic)
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		letters, err := dlq.List(context.Background())
+		require.NoError(c, err)
+		require.True(c, ready(letters), "%+v", letters)
+	}, 30*time.Second, 200*time.Millisecond)
+}
+
+func hasLetters(n int) func([]kafkax.DeadLetter) bool {
+	return func(l []kafkax.DeadLetter) bool { return len(l) == n }
 }
 
 func replay(t *testing.T, topic string, force bool) kafkax.ReplayResult {
@@ -81,7 +100,7 @@ func TestDLQDB_ReplayFixesTotals(t *testing.T) {
 	topic := newTopic(t)
 	producer := kafkax.NewProducer([]string{kafkaAddr}, topic)
 	defer producer.Close()
-	outbox := repository.NewOutboxRepository(e.db)
+	outbox := outboxrepository.NewOutboxRepository(e.db)
 	for i, amount := range []int64{100, 250} {
 		r := e.call(t, "POST", "/transactions", u.token, idem(fmt.Sprint(i)), txBody(u, amount))
 		require.Equal(t, http.StatusCreated, r.status, string(r.body))
@@ -94,14 +113,14 @@ func TestDLQDB_ReplayFixesTotals(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
-	wg.Go(func() { service.NewRelay(outbox, producer).Run(ctx) })
+	wg.Go(func() { outboxservice.NewRelay(outbox, producer).Run(ctx) })
 	defer func() {
 		cancel()
 		wg.Wait()
 	}()
 
 	var fixed atomic.Bool
-	agg := service.NewAggregator(repository.NewAggregateRepository(e.db))
+	agg := reportservice.NewAggregator(reportrepository.NewAggregateRepository(e.db))
 	startConsumer(t, topic, func(ctx context.Context, m kafkax.Message) error {
 		if !fixed.Load() {
 			return apperr.ErrEventUnknownType
@@ -109,7 +128,7 @@ func TestDLQDB_ReplayFixesTotals(t *testing.T) {
 
 		return agg.Handle(ctx, m)
 	})
-	require.Eventually(t, func() bool { return len(listDLQ(t, topic)) == 2 }, 30*time.Second, 200*time.Millisecond)
+	waitDLQ(t, topic, hasLetters(2))
 	require.Zero(t, e.countProcessed(t))
 
 	backlog, err = outbox.Backlog(context.Background())
@@ -143,10 +162,7 @@ func TestDLQ_ReplayLimit(t *testing.T) {
 
 	waitReplays := func(n int) {
 		t.Helper()
-		require.Eventually(t, func() bool {
-			l := listDLQ(t, topic)
-			return len(l) == 1 && l[0].Replays == n
-		}, 30*time.Second, 100*time.Millisecond)
+		waitDLQ(t, topic, func(l []kafkax.DeadLetter) bool { return len(l) == 1 && l[0].Replays == n })
 	}
 	waitReplays(0)
 	for i := 1; i <= 3; i++ {
@@ -179,7 +195,7 @@ func TestDLQ_MessageIsUnchanged(t *testing.T) {
 	require.NoError(t, w.Close())
 
 	stop := startConsumer(t, topic, func(context.Context, kafkax.Message) error { return apperr.ErrEventInvalid })
-	require.Eventually(t, func() bool { return len(listDLQ(t, topic)) == 1 }, 30*time.Second, 100*time.Millisecond)
+	waitDLQ(t, topic, hasLetters(1))
 	stop()
 
 	dead := readAt(t, topic+".dlq", 0)
@@ -234,7 +250,7 @@ func TestDLQ_TopicCreatedLater(t *testing.T) {
 	require.Eventually(t, func() bool { return bad.Load() == 2 }, 30*time.Second, 50*time.Millisecond)
 	createTopic(t, topic+".dlq")
 	require.Eventually(t, func() bool { return good.Load() == 1 }, 30*time.Second, 100*time.Millisecond)
-	require.Len(t, listDLQ(t, topic), 1)
+	waitDLQ(t, topic, hasLetters(1))
 }
 
 // Отставание верное, даже когда consumer застрял на первом событии.

@@ -13,9 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/model"
-	"github.com/aykokindwork/financier_tracker/internal/schema"
 	"github.com/stretchr/testify/require"
+
+	importerschema "github.com/aykokindwork/financier_tracker/internal/features/importer/schema"
+	transactionmodel "github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
 )
 
 func csvOf(rows []string) string {
@@ -78,24 +79,24 @@ func (e *env) upload(token, key, file string) (resp, error) {
 	}, err
 }
 
-func (e *env) importOK(t *testing.T, token, key, file string) schema.ImportResponse {
+func (e *env) importOK(t *testing.T, token, key, file string) importerschema.ImportResponse {
 	t.Helper()
 	r, err := e.upload(token, key, file)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
-	return decode[schema.ImportResponse](t, r.body)
+	return decode[importerschema.ImportResponse](t, r.body)
 }
 
 func (e *env) countTx(t *testing.T) int64 {
 	t.Helper()
 	var n int64
-	require.NoError(t, e.db.Model(&model.Transaction{}).Count(&n).Error)
+	require.NoError(t, e.db.Model(&transactionmodel.Transaction{}).Count(&n).Error)
 	return n
 }
 
 func (e *env) amountOf(t *testing.T, description string) int64 {
 	t.Helper()
-	var tx model.Transaction
+	var tx transactionmodel.Transaction
 	require.NoError(t, e.db.Where("description = ?", description).First(&tx).Error)
 	return int64(tx.Amount)
 }
@@ -168,7 +169,7 @@ func TestImportDB_ConcurrentSameFile(t *testing.T) {
 	for i := range results {
 		require.NoError(t, errs[i])
 		require.Equal(t, http.StatusOK, results[i].status, string(results[i].body))
-		rep := decode[schema.ImportResponse](t, results[i].body)
+		rep := decode[importerschema.ImportResponse](t, results[i].body)
 		require.Zero(t, rep.Failed)
 		imported += rep.Imported
 		duplicates += rep.Duplicates

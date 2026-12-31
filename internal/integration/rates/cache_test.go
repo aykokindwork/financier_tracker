@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/aykokindwork/financier_tracker/internal/model"
+	ratemodel "github.com/aykokindwork/financier_tracker/internal/features/rate/model"
 )
 
 const ttl = 10 * time.Minute
@@ -34,7 +34,7 @@ type fakeSrc struct {
 	from, to   time.Time
 }
 
-func (f *fakeSrc) Table(ctx context.Context, from, to time.Time) (model.RateTable, error) {
+func (f *fakeSrc) Table(ctx context.Context, from, to time.Time) (ratemodel.RateTable, error) {
 	n := f.calls.Add(1)
 	f.mu.Lock()
 	f.from, f.to = from, to
@@ -42,22 +42,22 @@ func (f *fakeSrc) Table(ctx context.Context, from, to time.Time) (model.RateTabl
 	select {
 	case <-time.After(f.delay):
 	case <-ctx.Done():
-		return model.RateTable{}, ctx.Err()
+		return ratemodel.RateTable{}, ctx.Err()
 	}
 
 	if f.down {
-		return model.RateTable{}, errDown
+		return ratemodel.RateTable{}, errDown
 	}
 
 	days := map[string]map[string]*big.Rat{"trip": {"N": big.NewRat(int64(n), 1)}}
 	if !to.After(time.Now()) { // последний день периода уже наступил
-		days[to.Format(model.DayLayout)] = days["trip"]
+		days[to.Format(ratemodel.DayLayout)] = days["trip"]
 	}
 
-	return model.RateTable{Base: "KZT", Complete: !f.incomplete, Days: days}, nil
+	return ratemodel.RateTable{Base: "KZT", Complete: !f.incomplete, Days: days}, nil
 }
 
-func trip(t model.RateTable) string { return t.Days["trip"]["N"].RatString() }
+func trip(t ratemodel.RateTable) string { return t.Days["trip"]["N"].RatString() }
 
 func inBubble(t *testing.T, f func(t *testing.T, c *Cache, src *fakeSrc)) {
 	t.Helper()
@@ -70,7 +70,7 @@ func inBubble(t *testing.T, f func(t *testing.T, c *Cache, src *fakeSrc)) {
 	})
 }
 
-func month(t *testing.T, c *Cache, day time.Time) model.RateTable {
+func month(t *testing.T, c *Cache, day time.Time) ratemodel.RateTable {
 	t.Helper()
 	table, err := c.Month(t.Context(), day)
 	require.NoError(t, err)

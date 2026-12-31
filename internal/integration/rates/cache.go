@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	"github.com/aykokindwork/financier_tracker/internal/model"
+	ratemodel "github.com/aykokindwork/financier_tracker/internal/features/rate/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/metrics"
 )
 
@@ -24,7 +24,7 @@ const (
 var firstDay = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 type tableSource interface {
-	Table(ctx context.Context, from, to time.Time) (model.RateTable, error)
+	Table(ctx context.Context, from, to time.Time) (ratemodel.RateTable, error)
 }
 
 // Cache помнит курсы по месяцам. Клиент о нём не знает: это обёртка снаружи.
@@ -39,7 +39,7 @@ type Cache struct {
 }
 
 type entry struct {
-	table      model.RateTable
+	table      ratemodel.RateTable
 	loadedAt   time.Time
 	freshUntil time.Time // ноль: без срока, прошлое уже не изменится
 	usedAt     time.Time
@@ -56,10 +56,10 @@ func NewCache(app context.Context, src tableSource, ttl time.Duration) *Cache {
 
 // Month возвращает курсы за месяц, в который попадает day, и за неделю до него:
 // первого числа утром своих курсов у месяца ещё нет.
-func (c *Cache) Month(ctx context.Context, day time.Time) (model.RateTable, error) {
+func (c *Cache) Month(ctx context.Context, day time.Time) (ratemodel.RateTable, error) {
 	month := monthStart(day)
 	if month.Before(firstDay) {
-		return model.RateTable{}, nil
+		return ratemodel.RateTable{}, nil
 	}
 
 	key := month.Format("2006-01")
@@ -79,12 +79,12 @@ func (c *Cache) Month(ctx context.Context, day time.Time) (model.RateTable, erro
 
 	select {
 	case <-ctx.Done(): // ушёл только этот клиент, поход продолжается для остальных
-		return model.RateTable{}, ctx.Err()
+		return ratemodel.RateTable{}, ctx.Err()
 	case <-timeout: // поход не бросаем, он обновит кэш для следующих
 		return stale(old.table), nil
 	case r := <-result:
 		if r.Err == nil {
-			table := r.Val.(model.RateTable)
+			table := r.Val.(ratemodel.RateTable)
 			if old == nil {
 				return hit(table, "miss"), nil
 			}
@@ -97,12 +97,12 @@ func (c *Cache) Month(ctx context.Context, day time.Time) (model.RateTable, erro
 		}
 
 		metrics.RatesCache.WithLabelValues("error").Inc()
-		return model.RateTable{}, r.Err
+		return ratemodel.RateTable{}, r.Err
 	}
 }
 
 // load это общий поход в сервис.
-func (c *Cache) load(ctx context.Context, key string, month time.Time) (model.RateTable, error) {
+func (c *Cache) load(ctx context.Context, key string, month time.Time) (ratemodel.RateTable, error) {
 	// Пока мы шли сюда, предыдущий поход мог закончиться.
 	if e, fresh := c.get(key); fresh {
 		return e.table, nil
@@ -114,23 +114,23 @@ func (c *Cache) load(ctx context.Context, key string, month time.Time) (model.Ra
 	defer cancel()
 	defer context.AfterFunc(c.app, cancel)() // остановка приложения прерывает и поход
 
-	from := month.AddDate(0, 0, -model.RateLookback)
+	from := month.AddDate(0, 0, -ratemodel.RateLookback)
 	if from.Before(firstDay) {
 		from = firstDay
 	}
 
 	table, err := c.src.Table(trip, from, monthEnd(month))
 	if err != nil {
-		return model.RateTable{}, err
+		return ratemodel.RateTable{}, err
 	}
 
 	c.put(key, table, c.freshUntil(month, table))
 	return table, nil
 }
 
-func (c *Cache) freshUntil(month time.Time, table model.RateTable) time.Time {
+func (c *Cache) freshUntil(month time.Time, table ratemodel.RateTable) time.Time {
 	now := time.Now()
-	_, ended := table.Days[monthEnd(month).Format(model.DayLayout)]
+	_, ended := table.Days[monthEnd(month).Format(ratemodel.DayLayout)]
 	switch {
 	case !table.Complete:
 		return now.Add(min(c.ttl, incompleteTTL))
@@ -155,7 +155,7 @@ func (c *Cache) get(key string) (e *entry, fresh bool) {
 	return &copied, e.freshUntil.IsZero() || now.Before(e.freshUntil)
 }
 
-func (c *Cache) put(key string, table model.RateTable, freshUntil time.Time) {
+func (c *Cache) put(key string, table ratemodel.RateTable, freshUntil time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := time.Now()
@@ -174,12 +174,12 @@ func (c *Cache) put(key string, table model.RateTable, freshUntil time.Time) {
 	delete(c.months, oldest)
 }
 
-func hit(table model.RateTable, result string) model.RateTable {
+func hit(table ratemodel.RateTable, result string) ratemodel.RateTable {
 	metrics.RatesCache.WithLabelValues(result).Inc()
 	return table
 }
 
-func stale(table model.RateTable) model.RateTable {
+func stale(table ratemodel.RateTable) ratemodel.RateTable {
 	table.Stale = true // table это копия, в кэше признак не меняется
 	return hit(table, "stale")
 }

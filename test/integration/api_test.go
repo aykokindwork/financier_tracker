@@ -17,12 +17,21 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	delivery "github.com/aykokindwork/financier_tracker/internal/delivery/http"
-	"github.com/aykokindwork/financier_tracker/internal/model"
+	"github.com/aykokindwork/financier_tracker/internal/features"
+	accountrepository "github.com/aykokindwork/financier_tracker/internal/features/account/repository"
+	accountservice "github.com/aykokindwork/financier_tracker/internal/features/account/service"
+	authrepository "github.com/aykokindwork/financier_tracker/internal/features/auth/repository"
+	authservice "github.com/aykokindwork/financier_tracker/internal/features/auth/service"
+	categoryrepository "github.com/aykokindwork/financier_tracker/internal/features/category/repository"
+	categoryservice "github.com/aykokindwork/financier_tracker/internal/features/category/service"
+	importerservice "github.com/aykokindwork/financier_tracker/internal/features/importer/service"
+	reportrepository "github.com/aykokindwork/financier_tracker/internal/features/report/repository"
+	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
+	transactionmodel "github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
+	transactionrepository "github.com/aykokindwork/financier_tracker/internal/features/transaction/repository"
+	transactionservice "github.com/aykokindwork/financier_tracker/internal/features/transaction/service"
 	"github.com/aykokindwork/financier_tracker/internal/platform/testutil"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
-	"github.com/aykokindwork/financier_tracker/internal/repository"
-	"github.com/aykokindwork/financier_tracker/internal/service"
 )
 
 type env struct {
@@ -58,23 +67,23 @@ func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 	gin.SetMode(gin.TestMode)
 	gdb, sqlDB := testutil.OpenTestDB(t)
 
-	accountRepo := repository.NewAccountRepository(gdb)
-	categoryRepo := repository.NewCategoryRepository(gdb)
-	txRepo := repository.NewTransactionRepository(gdb)
+	accountRepo := accountrepository.NewAccountRepository(gdb)
+	categoryRepo := categoryrepository.NewCategoryRepository(gdb)
+	txRepo := transactionrepository.NewTransactionRepository(gdb)
 
 	monthRates := &testRates{}
 	engine := httpx.NewEngine(mw...)
-	delivery.Register(engine, delivery.Handler{
+	features.Register(engine, features.Handler{
 		DB:             sqlDB,
-		Auth:           service.NewAuthService(repository.NewUserRepository(gdb), "integration-test-secret", time.Hour),
-		Accounts:       service.NewAccountService(accountRepo),
-		Categories:     service.NewCategoryService(categoryRepo),
-		Transactions:   service.NewTransactionService(txRepo, accountRepo, categoryRepo),
-		Import:         service.NewImportService(txRepo, accountRepo, categoryRepo, 50, 4),
-		KaspiImport:    service.NewKaspiImportService(txRepo, accountRepo, categoryRepo, repository.NewCategoryRuleRepository(gdb), 50, 4),
+		Auth:           authservice.NewAuthService(authrepository.NewUserRepository(gdb), "integration-test-secret", time.Hour),
+		Accounts:       accountservice.NewAccountService(accountRepo),
+		Categories:     categoryservice.NewCategoryService(categoryRepo),
+		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo),
+		Import:         importerservice.NewImportService(txRepo, accountRepo, categoryRepo, 50, 4),
+		KaspiImport:    importerservice.NewKaspiImportService(txRepo, accountRepo, categoryRepo, categoryrepository.NewCategoryRuleRepository(gdb), 50, 4),
 		ImportMaxBytes: 1 << 20,
-		Reports:        service.NewReportService(repository.NewReportRepository(gdb)),
-		Summary:        service.NewSummaryService(repository.NewReportRepository(gdb), monthRates),
+		Reports:        reportservice.NewReportService(reportrepository.NewReportRepository(gdb)),
+		Summary:        reportservice.NewSummaryService(reportrepository.NewReportRepository(gdb), monthRates),
 	})
 
 	srv := httptest.NewServer(engine)
@@ -192,7 +201,7 @@ func idem(key string) map[string]string {
 func (e *env) countByKey(t *testing.T, key string) int64 {
 	t.Helper()
 	var n int64
-	require.NoError(t, e.db.Model(&model.Transaction{}).Where("idempotency_key = ?", key).Count(&n).Error)
+	require.NoError(t, e.db.Model(&transactionmodel.Transaction{}).Where("idempotency_key = ?", key).Count(&n).Error)
 	return n
 }
 

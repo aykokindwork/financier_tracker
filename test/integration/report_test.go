@@ -6,8 +6,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/aykokindwork/financier_tracker/internal/schema"
 	"github.com/stretchr/testify/require"
+
+	reportschema "github.com/aykokindwork/financier_tracker/internal/features/report/schema"
 )
 
 func TestReportDB_ByCategoryAndCurrency(t *testing.T) {
@@ -35,7 +36,7 @@ func TestReportDB_ByCategoryAndCurrency(t *testing.T) {
 	r = e.call(t, "GET", "/reports/categories", a.token, nil, nil)
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
 	totals := map[string]int64{}
-	rows := decode[[]schema.CategoryTotalResponse](t, r.body)
+	rows := decode[[]reportschema.CategoryTotalResponse](t, r.body)
 	for _, row := range rows {
 		totals[row.Currency] = row.Total
 	}

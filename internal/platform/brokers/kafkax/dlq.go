@@ -156,22 +156,25 @@ func (d *DLQ) eachInPartition(ctx context.Context, p partitionOffsets, fn func(k
 }
 
 func (d *DLQ) commit(ctx context.Context, m kafka.Message) error {
-	res, err := d.client.OffsetCommit(ctx, &kafka.OffsetCommitRequest{
-		GroupID:      replayGroup,
-		GenerationID: -1, // без участия в группе: команду запускают вручную и ненадолго
-		Topics:       map[string][]kafka.OffsetCommit{d.topic: {{Partition: m.Partition, Offset: m.Offset + 1}}},
-	})
-	if err != nil {
-		return err
-	}
-
-	for _, p := range res.Topics[d.topic] {
-		if p.Error != nil {
-			return p.Error
+	// Событие уже отправлено: сдаться здесь значит отправить его второй раз при следующем запуске.
+	return waitCoordinator(ctx, func() error {
+		res, err := d.client.OffsetCommit(ctx, &kafka.OffsetCommitRequest{
+			GroupID:      replayGroup,
+			GenerationID: -1, // без участия в группе: команду запускают вручную и ненадолго
+			Topics:       map[string][]kafka.OffsetCommit{d.topic: {{Partition: m.Partition, Offset: m.Offset + 1}}},
+		})
+		if err != nil {
+			return err
 		}
-	}
 
-	return nil
+		for _, p := range res.Topics[d.topic] {
+			if p.Error != nil {
+				return p.Error
+			}
+		}
+
+		return nil
+	})
 }
 
 func replays(m kafka.Message) int {

@@ -14,7 +14,7 @@ import (
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
-	"github.com/aykokindwork/financier_tracker/internal/model"
+	ratemodel "github.com/aykokindwork/financier_tracker/internal/features/rate/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/backoff"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/breaker"
@@ -69,9 +69,9 @@ func (c *Client) Rate(ctx context.Context, from, to string) (string, error) {
 }
 
 // Table возвращает курсы всех валют за период, не больше 40 дней.
-func (c *Client) Table(ctx context.Context, from, to time.Time) (model.RateTable, error) {
-	var table model.RateTable
-	q := url.Values{"from": {from.Format(model.DayLayout)}, "to": {to.Format(model.DayLayout)}}
+func (c *Client) Table(ctx context.Context, from, to time.Time) (ratemodel.RateTable, error) {
+	var table ratemodel.RateTable
+	q := url.Values{"from": {from.Format(ratemodel.DayLayout)}, "to": {to.Format(ratemodel.DayLayout)}}
 	err := c.call(ctx, "/rates", q, func(raw []byte) (err error) {
 		table, err = parseTable(raw)
 		return err
@@ -79,27 +79,27 @@ func (c *Client) Table(ctx context.Context, from, to time.Time) (model.RateTable
 	return table, err
 }
 
-func parseTable(raw []byte) (model.RateTable, error) {
+func parseTable(raw []byte) (ratemodel.RateTable, error) {
 	var body struct {
 		Base    string                       `json:"base"`
 		Days    map[string]map[string]string `json:"days"`
 		Missing []string                     `json:"missing"`
 	}
 	if err := json.Unmarshal(raw, &body); err != nil {
-		return model.RateTable{}, err
+		return ratemodel.RateTable{}, err
 	}
 
 	if body.Base == "" || body.Days == nil {
-		return model.RateTable{}, fmt.Errorf("%w: no base or days in reply", apperr.ErrRateUnavailable)
+		return ratemodel.RateTable{}, fmt.Errorf("%w: no base or days in reply", apperr.ErrRateUnavailable)
 	}
 
-	table := model.RateTable{Base: body.Base, Days: map[string]map[string]*big.Rat{}, Complete: len(body.Missing) == 0}
+	table := ratemodel.RateTable{Base: body.Base, Days: map[string]map[string]*big.Rat{}, Complete: len(body.Missing) == 0}
 	for day, rates := range body.Days {
 		table.Days[day] = make(map[string]*big.Rat, len(rates))
 		for code, s := range rates {
 			value, err := parseValue(s)
 			if err != nil {
-				return model.RateTable{}, fmt.Errorf("%s %s: %w", day, code, err)
+				return ratemodel.RateTable{}, fmt.Errorf("%s %s: %w", day, code, err)
 			}
 
 			table.Days[day][code] = value
