@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/aykokindwork/financier_tracker/internal/features/account/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
@@ -55,12 +56,34 @@ func (r *AccountRepository) GetBalance(
 
 func (r *AccountRepository) SetOpening(ctx context.Context, userID, id, amount int64, date time.Time) error {
 	res := r.db.WithContext(ctx).Model(&model.Account{}).Where("id = ? AND user_id = ?", id, userID).
-		Updates(map[string]any{"opening_amount": amount, "opening_date": date})
+		Updates(map[string]any{"opening_amount": amount, "opening_date": date, "opening_source": model.OpeningManual})
 	if res.Error == nil && res.RowsAffected == 0 {
 		return apperr.ErrNotFound
 	}
 
 	return res.Error
+}
+
+// OfferOpening ставит точку отсчёта из выписки, если счёт её принимает, и возвращает счёт, каким он стал.
+// Строка заблокирована: иначе ввод человека между проверкой и записью был бы затёрт.
+func (r *AccountRepository) OfferOpening(
+	ctx context.Context, userID, id, amount int64, date time.Time,
+) (a model.Account, taken bool, err error) {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = ?", id, userID).First(&a).Error
+		if err != nil {
+			return storerr.Find(err)
+		}
+
+		if !a.TakesStatement(date) {
+			return nil
+		}
+
+		a, taken = a.WithStatement(amount, date), true
+		return tx.Select("opening_amount", "opening_date", "opening_source").Updates(&a).Error
+	})
+	return a, taken, err
 }
 
 // ListByUserID отдаёт счета без баланса: импорту он не нужен.

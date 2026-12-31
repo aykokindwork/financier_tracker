@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 
@@ -22,8 +23,14 @@ import (
 
 const kaspiCurrency = "KZT"
 
-type AccountReader interface {
+type KaspiAccountRepo interface {
 	GetByID(ctx context.Context, userID, id int64) (accountmodel.Account, error)
+	OfferOpening(ctx context.Context, userID, id, amount int64, date time.Time) (a accountmodel.Account, taken bool, err error)
+}
+
+type KaspiTxRepo interface {
+	ImportTxRepo
+	SumByAccount(ctx context.Context, userID, accountID int64, from, to time.Time) (int64, error)
 }
 
 type KaspiCategoryRepo interface {
@@ -37,8 +44,8 @@ type RuleLister interface {
 }
 
 type KaspiImportService struct {
-	repo       ImportTxRepo
-	accounts   AccountReader
+	repo       KaspiTxRepo
+	accounts   KaspiAccountRepo
 	categories KaspiCategoryRepo
 	rules      RuleLister
 	batchSize  int
@@ -46,8 +53,8 @@ type KaspiImportService struct {
 }
 
 func NewKaspiImportService(
-	repo ImportTxRepo,
-	accounts AccountReader,
+	repo KaspiTxRepo,
+	accounts KaspiAccountRepo,
 	categories KaspiCategoryRepo,
 	rules RuleLister,
 	batchSize,
@@ -78,7 +85,7 @@ func (s *KaspiImportService) Preview(
 	src io.ReaderAt,
 	size int64,
 ) (model.KaspiPreview, error) {
-	st, err := s.parse(ctx, userID, accountID, src, size)
+	account, st, err := s.parse(ctx, userID, accountID, src, size)
 	if err != nil {
 		return model.KaspiPreview{}, err
 	}
@@ -93,6 +100,7 @@ func (s *KaspiImportService) Preview(
 		out.Operations[i].Category = c.Name
 	}
 
+	var unsaved []kaspifile.Operation
 	keys := kaspifile.Keys(accountID, st.Operations)
 	for start := 0; start < len(keys); start += s.batchSize {
 		end := min(start+s.batchSize, len(keys))
@@ -103,10 +111,14 @@ func (s *KaspiImportService) Preview(
 
 		for i := start; i < end; i++ {
 			_, out.Operations[i].Duplicate = saved[keys[i]]
+			if !out.Operations[i].Duplicate {
+				unsaved = append(unsaved, st.Operations[i])
+			}
 		}
 	}
 
-	return out, nil
+	out.Balance, err = s.previewBalance(ctx, account, st, unsaved)
+	return out, err
 }
 
 // Import сохраняет операции выписки. Уже сохранённые пропускает и считает дублями.
@@ -116,7 +128,7 @@ func (s *KaspiImportService) Import(
 	src io.ReaderAt,
 	size int64,
 ) (model.ImportResult, error) {
-	st, err := s.parse(ctx, userID, accountID, src, size)
+	_, st, err := s.parse(ctx, userID, accountID, src, size)
 	if err != nil {
 		return model.ImportResult{}, err
 	}
@@ -150,7 +162,9 @@ func (s *KaspiImportService) Import(
 		addRowError(&parsed, e.Row, e.Err)
 	}
 
-	return mergeResults(append(results, parsed)...), nil
+	out := mergeResults(append(results, parsed)...)
+	out.Balance, err = s.applyBalance(ctx, userID, accountID, st)
+	return out, err
 }
 
 // parse проверяет счёт и разбирает файл.
@@ -159,18 +173,18 @@ func (s *KaspiImportService) parse(
 	userID, accountID int64,
 	src io.ReaderAt,
 	size int64,
-) (kaspifile.Statement, error) {
+) (accountmodel.Account, kaspifile.Statement, error) {
 	account, err := s.accounts.GetByID(ctx, userID, accountID)
 	if err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
-			return kaspifile.Statement{}, apperr.ErrAccountNotFound
+			return account, kaspifile.Statement{}, apperr.ErrAccountNotFound
 		}
 
-		return kaspifile.Statement{}, err
+		return account, kaspifile.Statement{}, err
 	}
 
 	if account.Currency != kaspiCurrency {
-		return kaspifile.Statement{}, apperr.ErrKaspiAccountCurrency
+		return account, kaspifile.Statement{}, apperr.ErrKaspiAccountCurrency
 	}
 
 	_, end := tracing.Start(ctx, "kaspi.parse")
@@ -180,7 +194,7 @@ func (s *KaspiImportService) parse(
 		attribute.Int("operations", len(st.Operations)),
 		attribute.Int("pending", st.Pending),
 		attribute.Int("failed", len(st.Errors)))
-	return st, err
+	return account, st, err
 }
 
 // classify выбирает категорию каждой операции. В базу не пишет.

@@ -48,11 +48,18 @@ type Totals struct {
 	Match    bool  // сошлась и общая сумма, и суммы по видам операций
 }
 
+// Period это дни выписки и остаток до первой её операции.
+type Period struct {
+	Opening  int64
+	From, To time.Time
+}
+
 type Statement struct {
 	Operations []Operation
 	Pending    int // заблокированные суммы: банк их ещё не подтвердил, в Operations их нет
 	Errors     []RowError
 	Totals     *Totals // nil, если итогов в выписке нет
+	Period     *Period // nil, если остатку на начало верить нельзя
 }
 
 // Parse читает выписку. Ошибка всегда *apperr.Error: это не выписка Kaspi Gold или язык не поддерживается.
@@ -93,7 +100,9 @@ func parseLines(lines []line) (Statement, error) {
 		st.Operations = append(st.Operations, op)
 	}
 
-	st.Totals = compare(parseSummary(lines[:header], lang), sums)
+	s := parseSummary(lines[:header], lang)
+	st.Totals = compare(s, sums)
+	st.Period = period(s, st.Totals)
 	return st, nil
 }
 

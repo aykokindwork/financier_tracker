@@ -55,7 +55,7 @@ func TestBalanceDB_FromOpening(t *testing.T) {
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
 	got := decode[accountschema.AccountResponse](t, r.body)
 	require.Equal(t, int64(100000-300+5000), got.Balance)
-	require.Equal(t, &accountschema.OpeningResponse{Amount: 100000, Date: "2025-11-30"}, got.Opening)
+	require.Equal(t, &accountschema.OpeningResponse{Amount: 100000, Date: "2025-11-30", Source: "manual"}, got.Opening)
 
 	e.addAt(t, u, u.categoryID, 777, "2025-10-01T00:00:00Z") // старая операция уже учтена в точке отсчёта
 	check(104700)

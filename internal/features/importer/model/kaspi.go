@@ -19,6 +19,14 @@ type KaspiTotals struct {
 	Match    bool
 }
 
+// KaspiBalance сравнивает остаток на конец дня Date по выписке и по операциям счёта.
+type KaspiBalance struct {
+	Date           time.Time
+	Statement      int64
+	Account        int64
+	OpeningUpdated bool // точка отсчёта взята из этой выписки
+}
+
 // KaspiPreview это результат разбора выписки без записи в базу.
 type KaspiPreview struct {
 	TotalRows  int
@@ -27,4 +35,5 @@ type KaspiPreview struct {
 	Errors     []ImportRowError // не больше 100 первых; Failed считает все
 	Totals     *KaspiTotals     // nil, если итогов в выписке нет
 	Operations []KaspiOperation
+	Balance    *KaspiBalance // nil: сравнить не с чем
 }

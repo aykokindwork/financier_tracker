@@ -14,5 +14,6 @@ type ImportResult struct {
 	// Заполняет только импорт Kaspi.
 	Pending       int              // банк ещё не подтвердил, не сохранены
 	Uncategorized int              // сохранены в категорию по умолчанию
+	Balance       *KaspiBalance    // nil: сравнить не с чем
 	Errors        []ImportRowError // не больше 100 первых; Failed считает все
 }

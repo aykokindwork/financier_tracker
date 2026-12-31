@@ -29,7 +29,7 @@ func toAccountResponse(a model.AccountBalance) schema.AccountResponse {
 		Currency:  a.Currency,
 		CreatedAt: a.CreatedAt,
 		Balance:   a.Balance,
-		Opening:   schema.NewOpening(a.OpeningAmount, a.OpeningDate),
+		Opening:   schema.NewOpening(a.Account),
 	}
 }
 
