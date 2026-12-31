@@ -1,0 +1,41 @@
+package model
+
+import (
+	"math/big"
+	"time"
+)
+
+const (
+	DayLayout    = "2006-01-02"
+	RateLookback = 7 // на сколько дней назад можно взять курс, если на нужный день его нет
+)
+
+// RateTable это курсы за период. После создания не меняется: одну таблицу читают много запросов сразу.
+type RateTable struct {
+	Base     string                         // валюта, к которой даны курсы
+	Days     map[string]map[string]*big.Rat // день → код → сколько Base стоит одна единица
+	Complete bool                           // есть все дни, какие уже могут быть
+	Stale    bool                           // обновить не удалось, отдаём старую
+}
+
+// Unit возвращает стоимость одной единицы валюты в Base. ok=false: в этот день валюты нет.
+func (t RateTable) Unit(day, code string) (value *big.Rat, ok bool) {
+	if code == t.Base {
+		return big.NewRat(1, 1), true
+	}
+
+	value, ok = t.Days[day][code]
+	return value, ok
+}
+
+// Nearest возвращает day, а если курсов на него нет, ближайший из RateLookback дней до него.
+func (t RateTable) Nearest(day time.Time) (found string, ok bool) {
+	for i := range RateLookback + 1 {
+		found = day.AddDate(0, 0, -i).Format(DayLayout)
+		if len(t.Days[found]) > 0 {
+			return found, true
+		}
+	}
+
+	return "", false
+}

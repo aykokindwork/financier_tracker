@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/aykokindwork/financier_tracker/internal/model"
+	outboxmodel "github.com/aykokindwork/financier_tracker/internal/features/outbox/model"
+	reportrepository "github.com/aykokindwork/financier_tracker/internal/features/report/repository"
+	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
-	"github.com/aykokindwork/financier_tracker/internal/repository"
-	"github.com/aykokindwork/financier_tracker/internal/service"
 	"github.com/stretchr/testify/require"
 )
 
@@ -29,9 +29,9 @@ func TestReportDB_MonthlyMatchesRaw(t *testing.T) {
 	add(b, "3", 999) // чужая операция не должна попасть в отчёт
 
 	// применяем события без Kafka
-	var events []model.OutboxEvent
+	var events []outboxmodel.OutboxEvent
 	require.NoError(t, e.db.Raw("SELECT id, event_type, payload FROM outbox_events ORDER BY id").Scan(&events).Error)
-	agg := service.NewAggregator(repository.NewAggregateRepository(e.db))
+	agg := reportservice.NewAggregator(reportrepository.NewAggregateRepository(e.db))
 	for _, ev := range events {
 		require.NoError(t, agg.Handle(context.Background(), kafkax.Message{
 			Value:   ev.Payload,

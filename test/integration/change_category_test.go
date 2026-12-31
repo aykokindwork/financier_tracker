@@ -13,12 +13,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/aykokindwork/financier_tracker/internal/model"
+	importerschema "github.com/aykokindwork/financier_tracker/internal/features/importer/schema"
+	outboxmodel "github.com/aykokindwork/financier_tracker/internal/features/outbox/model"
+	reportrepository "github.com/aykokindwork/financier_tracker/internal/features/report/repository"
+	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
+	transactionschema "github.com/aykokindwork/financier_tracker/internal/features/transaction/schema"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 	"github.com/aykokindwork/financier_tracker/internal/platform/testutil"
-	"github.com/aykokindwork/financier_tracker/internal/repository"
-	"github.com/aykokindwork/financier_tracker/internal/schema"
-	"github.com/aykokindwork/financier_tracker/internal/service"
 )
 
 func (e *env) newCategory(t *testing.T, token, name, kind string) int64 {
@@ -38,7 +39,7 @@ func (e *env) patchOK(t *testing.T, token string, id, categoryID int64, remember
 	r, err := e.patchCategory(token, id, categoryID, remember)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
-	require.Equal(t, categoryID, decode[schema.TransactionResponse](t, r.body).CategoryID)
+	require.Equal(t, categoryID, decode[transactionschema.TransactionResponse](t, r.body).CategoryID)
 }
 
 func (e *env) txID(t *testing.T, description string) int64 {
@@ -53,13 +54,13 @@ func (e *env) txID(t *testing.T, description string) int64 {
 // тем же запросом, что и make reconcile.
 func (e *env) checkTotals(t *testing.T, newestFirst bool) {
 	t.Helper()
-	var events []model.OutboxEvent
+	var events []outboxmodel.OutboxEvent
 	require.NoError(t, e.db.Raw("SELECT id, event_type, payload FROM outbox_events ORDER BY id").Scan(&events).Error)
 	if newestFirst {
 		slices.Reverse(events)
 	}
 
-	agg := service.NewAggregator(repository.NewAggregateRepository(e.db))
+	agg := reportservice.NewAggregator(reportrepository.NewAggregateRepository(e.db))
 	for _, ev := range events {
 		for range 2 {
 			require.NoError(t, agg.Handle(context.Background(), kafkax.Message{
@@ -116,7 +117,7 @@ func TestChangeCategoryDB_RememberedForNextImport(t *testing.T) {
 	spent.Date, spent.Amount = "03.12.26", -500000
 	r := k.uploadKaspi(t, k.token, "?dry_run=true", k.account, testutil.KaspiStatementOf(shop, spent, person, kaspiShop))
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
-	ops := decode[schema.KaspiPreviewResponse](t, r.body).Operations
+	ops := decode[importerschema.KaspiPreviewResponse](t, r.body).Operations
 	require.Equal(t, "Подарки", ops[0].Category)
 	require.Equal(t, "Без категории", ops[1].Category) // правило для дохода расходу не подходит
 	require.Equal(t, "Долги", ops[2].Category)

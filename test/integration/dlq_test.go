@@ -16,11 +16,13 @@ import (
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
 
+	outboxrepository "github.com/aykokindwork/financier_tracker/internal/features/outbox/repository"
+	outboxservice "github.com/aykokindwork/financier_tracker/internal/features/outbox/service"
+	reportrepository "github.com/aykokindwork/financier_tracker/internal/features/report/repository"
+	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/metrics"
-	"github.com/aykokindwork/financier_tracker/internal/repository"
-	"github.com/aykokindwork/financier_tracker/internal/service"
 )
 
 func openDLQ(t *testing.T, topic string) *kafkax.DLQ {
@@ -81,7 +83,7 @@ func TestDLQDB_ReplayFixesTotals(t *testing.T) {
 	topic := newTopic(t)
 	producer := kafkax.NewProducer([]string{kafkaAddr}, topic)
 	defer producer.Close()
-	outbox := repository.NewOutboxRepository(e.db)
+	outbox := outboxrepository.NewOutboxRepository(e.db)
 	for i, amount := range []int64{100, 250} {
 		r := e.call(t, "POST", "/transactions", u.token, idem(fmt.Sprint(i)), txBody(u, amount))
 		require.Equal(t, http.StatusCreated, r.status, string(r.body))
@@ -94,14 +96,14 @@ func TestDLQDB_ReplayFixesTotals(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
-	wg.Go(func() { service.NewRelay(outbox, producer).Run(ctx) })
+	wg.Go(func() { outboxservice.NewRelay(outbox, producer).Run(ctx) })
 	defer func() {
 		cancel()
 		wg.Wait()
 	}()
 
 	var fixed atomic.Bool
-	agg := service.NewAggregator(repository.NewAggregateRepository(e.db))
+	agg := reportservice.NewAggregator(reportrepository.NewAggregateRepository(e.db))
 	startConsumer(t, topic, func(ctx context.Context, m kafkax.Message) error {
 		if !fixed.Load() {
 			return apperr.ErrEventUnknownType

@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/model"
+	outboxmodel "github.com/aykokindwork/financier_tracker/internal/features/outbox/model"
+	reportrepository "github.com/aykokindwork/financier_tracker/internal/features/report/repository"
+	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
+	transactionmodel "github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
-	"github.com/aykokindwork/financier_tracker/internal/repository"
-	"github.com/aykokindwork/financier_tracker/internal/service"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,10 +28,10 @@ func TestAggregatorDB_Idempotent(t *testing.T) {
 		require.Equal(t, http.StatusCreated, r.status, string(r.body))
 	}
 
-	var events []model.OutboxEvent
+	var events []outboxmodel.OutboxEvent
 	require.NoError(t, e.db.Raw("SELECT id, event_type, payload FROM outbox_events ORDER BY id").Scan(&events).Error)
 
-	agg := service.NewAggregator(repository.NewAggregateRepository(e.db))
+	agg := reportservice.NewAggregator(reportrepository.NewAggregateRepository(e.db))
 	for range 2 { // каждое событие приходит дважды
 		for _, ev := range events {
 			require.NoError(t, agg.Handle(context.Background(), kafkax.Message{
@@ -50,7 +51,7 @@ func createdEvent(id, account, category, amount int64) kafkax.Message {
 	return kafkax.Message{
 		Value: fmt.Appendf(nil, `{"user_id":1,"account_id":%d,"category_id":%d,"amount":%d,"occurred_at":"2026-12-01T00:00:00Z"}`,
 			account, category, amount),
-		Headers: map[string]string{"event_id": strconv.FormatInt(id, 10), "event_type": model.EventTransactionCreated},
+		Headers: map[string]string{"event_id": strconv.FormatInt(id, 10), "event_type": transactionmodel.EventTransactionCreated},
 	}
 }
 
@@ -65,7 +66,7 @@ func (e *env) countProcessed(t *testing.T) int64 {
 func TestAggregatorDB_FailedEventIsNotProcessed(t *testing.T) {
 	e := newEnv(t)
 	u := e.newUser(t, "a@b.com")
-	agg := service.NewAggregator(repository.NewAggregateRepository(e.db))
+	agg := reportservice.NewAggregator(reportrepository.NewAggregateRepository(e.db))
 	ctx := context.Background()
 
 	err := agg.Handle(ctx, createdEvent(1, u.accountID+1000, u.categoryID, 100))
@@ -82,7 +83,7 @@ func TestAggregatorDB_FailedEventIsNotProcessed(t *testing.T) {
 func TestAggregatorDB_ConnectionLost(t *testing.T) {
 	e := newEnv(t)
 	u := e.newUser(t, "a@b.com")
-	agg := service.NewAggregator(repository.NewAggregateRepository(e.db))
+	agg := reportservice.NewAggregator(reportrepository.NewAggregateRepository(e.db))
 	require.NoError(t, agg.Handle(context.Background(), createdEvent(1, u.accountID, u.categoryID, 100)))
 
 	lock := e.db.Begin() // держим строку, чтобы обработка остановилась на ней

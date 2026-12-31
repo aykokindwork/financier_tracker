@@ -13,9 +13,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/aykokindwork/financier_tracker/internal/model"
+	categorymodel "github.com/aykokindwork/financier_tracker/internal/features/category/model"
+	importerschema "github.com/aykokindwork/financier_tracker/internal/features/importer/schema"
 	"github.com/aykokindwork/financier_tracker/internal/platform/testutil"
-	"github.com/aykokindwork/financier_tracker/internal/schema"
 )
 
 // postKaspi без require: вызывается и из горутин.
@@ -74,7 +74,7 @@ func TestKaspiDB_DryRun(t *testing.T) {
 
 	r = e.uploadKaspi(t, owner.token, "?dry_run=true", kzt, file)
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
-	got := decode[schema.KaspiPreviewResponse](t, r.body)
+	got := decode[importerschema.KaspiPreviewResponse](t, r.body)
 	require.Equal(t, 5, got.TotalRows)
 	require.Equal(t, 1, got.Pending)
 	require.Zero(t, got.Failed)
@@ -108,7 +108,7 @@ func TestKaspiDB_DryRun(t *testing.T) {
 	// dry_run ничего не записал: ни операций, ни категорий (по одной создал newUser).
 	require.Zero(t, e.countTx(t))
 	var categories int64
-	require.NoError(t, e.db.Model(&model.Category{}).Count(&categories).Error)
+	require.NoError(t, e.db.Model(&categorymodel.Category{}).Count(&categories).Error)
 	require.Equal(t, int64(2), categories)
 }
 
@@ -127,11 +127,11 @@ func newKaspiEnv(t *testing.T) kaspiEnv {
 }
 
 // save загружает выписку и проверяет число новых операций и дублей.
-func (k kaspiEnv) save(t *testing.T, imported, duplicates int, rows ...testutil.KaspiRow) schema.KaspiImportResponse {
+func (k kaspiEnv) save(t *testing.T, imported, duplicates int, rows ...testutil.KaspiRow) importerschema.KaspiImportResponse {
 	t.Helper()
 	r := k.uploadKaspi(t, k.token, "?dry_run=false", k.account, testutil.KaspiStatementOf(rows...))
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
-	got := decode[schema.KaspiImportResponse](t, r.body)
+	got := decode[importerschema.KaspiImportResponse](t, r.body)
 	require.Equal(t, imported, got.Imported, "imported")
 	require.Equal(t, duplicates, got.Duplicates, "duplicates")
 	require.Zero(t, got.Failed, "failed")
@@ -205,7 +205,7 @@ func TestKaspiDB_DryRunMarksDuplicates(t *testing.T) {
 
 	r := k.uploadKaspi(t, k.token, "?dry_run=true", k.account, testutil.KaspiStatementOf(kaspiRide, kaspiRide))
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
-	ops := decode[schema.KaspiPreviewResponse](t, r.body).Operations
+	ops := decode[importerschema.KaspiPreviewResponse](t, r.body).Operations
 	require.Len(t, ops, 2)
 	require.False(t, ops[0].Duplicate) // верхняя строка новее
 	require.True(t, ops[1].Duplicate)
@@ -255,7 +255,7 @@ func TestKaspiDB_ConcurrentImports(t *testing.T) {
 	for i, r := range results {
 		require.NoError(t, errs[i])
 		require.Equal(t, http.StatusOK, r.status, string(r.body))
-		total += decode[schema.KaspiImportResponse](t, r.body).Imported
+		total += decode[importerschema.KaspiImportResponse](t, r.body).Imported
 	}
 	require.Equal(t, len(rows), total)
 	require.Equal(t, int64(len(rows)), k.countTx(t))
@@ -288,7 +288,7 @@ func TestKaspiDB_Categories(t *testing.T) {
 	r := k.uploadKaspi(t, k.token, "?dry_run=true", k.account, testutil.KaspiStatementOf(rows...))
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
 	want := []string{"Кафе и рестораны", "Food", "Без категории", "Зарплата"}
-	for i, op := range decode[schema.KaspiPreviewResponse](t, r.body).Operations {
+	for i, op := range decode[importerschema.KaspiPreviewResponse](t, r.body).Operations {
 		require.Equal(t, want[i], op.Category)
 	}
 
@@ -308,7 +308,7 @@ func TestKaspiDB_LanguagesAreDuplicates(t *testing.T) {
 		file := testutil.KaspiStatementIn(lang)
 		r := k.uploadKaspi(t, k.token, "?dry_run=true", k.account, file)
 		require.Equal(t, http.StatusOK, r.status, string(r.body))
-		ops := decode[schema.KaspiPreviewResponse](t, r.body).Operations
+		ops := decode[importerschema.KaspiPreviewResponse](t, r.body).Operations
 		require.Len(t, ops, len(want))
 		for j, op := range ops {
 			require.Equal(t, want[j], op.Category, lang)
@@ -317,7 +317,7 @@ func TestKaspiDB_LanguagesAreDuplicates(t *testing.T) {
 
 		r = k.uploadKaspi(t, k.token, "?dry_run=false", k.account, file)
 		require.Equal(t, http.StatusOK, r.status, string(r.body))
-		got := decode[schema.KaspiImportResponse](t, r.body)
+		got := decode[importerschema.KaspiImportResponse](t, r.body)
 		if i == 0 {
 			require.Equal(t, len(want), got.Imported)
 		} else {

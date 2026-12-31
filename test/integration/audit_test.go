@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	auditrepository "github.com/aykokindwork/financier_tracker/internal/features/audit/repository"
+	auditservice "github.com/aykokindwork/financier_tracker/internal/features/audit/service"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 	"github.com/aykokindwork/financier_tracker/internal/platform/storage/mongox"
-	"github.com/aykokindwork/financier_tracker/internal/repository"
-	"github.com/aykokindwork/financier_tracker/internal/service"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -27,7 +27,7 @@ func TestAuditDB_UpsertByRequestID(t *testing.T) {
 		_ = client.Disconnect(context.Background())
 	})
 
-	store := service.NewAuditStore(repository.NewAuditRepository(coll))
+	store := auditservice.NewAuditStore(auditrepository.NewAuditRepository(coll))
 	msg := kafkax.Message{Value: []byte(`{"request_id":"r1","status":201}`)}
 	require.NoError(t, store.Handle(ctx, msg))
 	require.NoError(t, store.Handle(ctx, msg)) // повторная доставка
@@ -48,7 +48,7 @@ func TestAuditDB_Indexes(t *testing.T) {
 		_ = client.Disconnect(context.Background())
 	})
 
-	repo := repository.NewAuditRepository(coll)
+	repo := auditrepository.NewAuditRepository(coll)
 	require.NoError(t, repo.EnsureIndexes(ctx, time.Hour))
 	require.NoError(t, repo.EnsureIndexes(ctx, time.Hour)) // перезапуск приложения
 
