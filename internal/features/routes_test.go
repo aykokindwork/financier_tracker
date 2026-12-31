@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	accountdelivery "github.com/aykokindwork/financier_tracker/internal/features/account/delivery"
 	accountmodel "github.com/aykokindwork/financier_tracker/internal/features/account/model"
@@ -78,13 +79,17 @@ func (f *fakeAccounts) Create(context.Context, int64, string, string) (accountmo
 	return accountmodel.Account{}, nil
 }
 
-func (f *fakeAccounts) List(_ context.Context, userID int64) ([]accountmodel.Account, error) {
+func (f *fakeAccounts) List(_ context.Context, userID int64) ([]accountmodel.AccountBalance, error) {
 	f.gotUserID = userID
 	return nil, nil
 }
 
-func (f *fakeAccounts) Get(context.Context, int64, int64) (accountmodel.Account, error) {
-	return accountmodel.Account{}, apperr.ErrNotFound
+func (f *fakeAccounts) Get(context.Context, int64, int64) (accountmodel.AccountBalance, error) {
+	return accountmodel.AccountBalance{}, apperr.ErrNotFound
+}
+
+func (f *fakeAccounts) SetOpening(context.Context, int64, int64, int64, time.Time) (accountmodel.AccountBalance, error) {
+	return accountmodel.AccountBalance{}, apperr.ErrNotFound
 }
 
 func newTestEngine(auth authdelivery.AuthService, acc accountdelivery.AccountService) *gin.Engine {

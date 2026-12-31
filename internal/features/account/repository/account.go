@@ -2,10 +2,12 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"gorm.io/gorm"
 
 	"github.com/aykokindwork/financier_tracker/internal/features/account/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/storage/storerr"
 )
 
@@ -19,6 +21,49 @@ func (r *AccountRepository) Create(ctx context.Context, a *model.Account) error 
 	return storerr.Create(r.db.WithContext(ctx).Create(a).Error)
 }
 
+// balances считает баланс: точка отсчёта плюс доходы и минус расходы после неё, но раньше until.
+// Счёт без точки отсчёта начинается с нуля и берёт все операции.
+const balances = `SELECT a.*, (COALESCE(a.opening_amount, 0) + COALESCE(t.sum, 0))::bigint AS balance
+FROM accounts a
+LEFT JOIN LATERAL (
+    SELECT SUM(CASE kind WHEN 'income' THEN amount ELSE -amount END) AS sum
+    FROM transactions
+    WHERE account_id = a.id AND deleted_at IS NULL AND occurred_at < ?
+      AND occurred_at >= COALESCE((a.opening_date + 1)::timestamp AT TIME ZONE 'UTC', '-infinity')
+) t ON true
+WHERE a.user_id = ?`
+
+func (r *AccountRepository) ListBalances(
+	ctx context.Context, userID int64, until time.Time,
+) ([]model.AccountBalance, error) {
+	var out []model.AccountBalance
+	err := r.db.WithContext(ctx).Raw(balances+" ORDER BY a.id", until, userID).Scan(&out).Error
+	return out, err
+}
+
+func (r *AccountRepository) GetBalance(
+	ctx context.Context, userID, id int64, until time.Time,
+) (model.AccountBalance, error) {
+	var out model.AccountBalance
+	res := r.db.WithContext(ctx).Raw(balances+" AND a.id = ?", until, userID, id).Scan(&out)
+	if res.Error == nil && res.RowsAffected == 0 {
+		return out, apperr.ErrNotFound
+	}
+
+	return out, res.Error
+}
+
+func (r *AccountRepository) SetOpening(ctx context.Context, userID, id, amount int64, date time.Time) error {
+	res := r.db.WithContext(ctx).Model(&model.Account{}).Where("id = ? AND user_id = ?", id, userID).
+		Updates(map[string]any{"opening_amount": amount, "opening_date": date})
+	if res.Error == nil && res.RowsAffected == 0 {
+		return apperr.ErrNotFound
+	}
+
+	return res.Error
+}
+
+// ListByUserID отдаёт счета без баланса: импорту он не нужен.
 func (r *AccountRepository) ListByUserID(ctx context.Context, userID int64) ([]model.Account, error) {
 	var out []model.Account
 	err := r.db.WithContext(ctx).Where("user_id = ?", userID).Order("id").Find(&out).Error

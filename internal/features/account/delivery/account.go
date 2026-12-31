@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/features/account/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/account/schema"
@@ -14,18 +15,21 @@ import (
 
 type AccountService interface {
 	Create(ctx context.Context, userID int64, name, currency string) (model.Account, error)
-	List(ctx context.Context, userID int64) ([]model.Account, error)
-	Get(ctx context.Context, userID, id int64) (model.Account, error)
+	List(ctx context.Context, userID int64) ([]model.AccountBalance, error)
+	Get(ctx context.Context, userID, id int64) (model.AccountBalance, error)
+	SetOpening(ctx context.Context, userID, id, amount int64, date time.Time) (model.AccountBalance, error)
 }
 
 type AccountHandler struct{ svc AccountService }
 
-func toAccountResponse(a model.Account) schema.AccountResponse {
+func toAccountResponse(a model.AccountBalance) schema.AccountResponse {
 	return schema.AccountResponse{
 		ID:        a.ID,
 		Name:      a.Name,
 		Currency:  a.Currency,
 		CreatedAt: a.CreatedAt,
+		Balance:   a.Balance,
+		Opening:   schema.NewOpening(a.OpeningAmount, a.OpeningDate),
 	}
 }
 
@@ -41,7 +45,7 @@ func (h *AccountHandler) Create(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, toAccountResponse(a))
+	c.JSON(http.StatusCreated, toAccountResponse(model.AccountBalance{Account: a})) // новый счёт пустой
 }
 
 func (h *AccountHandler) List(c *gin.Context) {
@@ -75,9 +79,30 @@ func (h *AccountHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, toAccountResponse(a))
 }
 
+func (h *AccountHandler) SetOpening(c *gin.Context) {
+	id, ok := httpx.ParamID(c, "id")
+	if !ok {
+		return
+	}
+
+	var req schema.SetOpeningRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	a, err := h.svc.SetOpening(c.Request.Context(), httpx.UserID(c), id, *req.Amount, req.Day)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, toAccountResponse(a))
+}
+
 func Register(r gin.IRoutes, svc AccountService) {
 	h := &AccountHandler{svc: svc}
 	r.POST("/accounts", h.Create)
 	r.GET("/accounts", h.List)
 	r.GET("/accounts/:id", h.Get)
+	r.PUT("/accounts/:id/opening", h.SetOpening)
 }
