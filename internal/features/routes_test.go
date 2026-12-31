@@ -56,7 +56,7 @@ func (f fakeAuth) Register(_ context.Context, email, _ string) (authmodel.User, 
 	}, nil
 }
 
-func (f fakeAuth) Login(context.Context, string, string) (string, error) {
+func (f fakeAuth) Login(context.Context, string, string, string) (string, error) {
 	if f.loginErr != nil {
 		return "", f.loginErr
 	}

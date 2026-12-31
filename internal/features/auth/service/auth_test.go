@@ -12,7 +12,10 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-const testSecret = "test-secret-1234567890"
+const (
+	testSecret = "test-secret-1234567890"
+	testIP     = "203.0.113.5"
+)
 
 var ctx = context.Background()
 
@@ -65,8 +68,8 @@ func TestLogin_FailuresAreIndistinguishable(t *testing.T) {
 	_, err := s.Register(ctx, "a@b.com", "password123")
 	require.NoError(t, err)
 
-	_, errWrongPass := s.Login(ctx, "a@b.com", "wrong-password")
-	_, errNoUser := s.Login(ctx, "nobody@b.com", "password123")
+	_, errWrongPass := s.Login(ctx, testIP, "a@b.com", "wrong-password")
+	_, errNoUser := s.Login(ctx, testIP, "nobody@b.com", "password123")
 
 	require.ErrorIs(t, errWrongPass, apperr.ErrInvalidCredentials)
 	require.ErrorIs(t, errNoUser, apperr.ErrInvalidCredentials)
@@ -77,7 +80,7 @@ func TestToken_RoundTrip(t *testing.T) {
 	u, err := s.Register(ctx, "a@b.com", "password123")
 	require.NoError(t, err)
 
-	token, err := s.Login(ctx, " A@b.com", "password123") // email нормализуется и при входе
+	token, err := s.Login(ctx, testIP, " A@b.com", "password123") // email нормализуется и при входе
 	require.NoError(t, err)
 
 	id, err := s.ParseToken(token)
@@ -89,12 +92,12 @@ func TestParseToken_RejectsBadTokens(t *testing.T) {
 	s, repo := newAuth()
 	_, err := s.Register(ctx, "a@b.com", "password123")
 	require.NoError(t, err)
-	good, err := s.Login(ctx, "a@b.com", "password123")
+	good, err := s.Login(ctx, testIP, "a@b.com", "password123")
 	require.NoError(t, err)
 
 	other := NewAuthService(repo, "another-secret-0987654321", time.Hour)
 	expired := NewAuthService(repo, testSecret, -time.Minute)
-	expiredToken, err := expired.Login(ctx, "a@b.com", "password123")
+	expiredToken, err := expired.Login(ctx, testIP, "a@b.com", "password123")
 	require.NoError(t, err)
 
 	noneToken, err := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.RegisteredClaims{
