@@ -108,6 +108,7 @@ func TestPipelineDB_KafkaToTotals(t *testing.T) {
 		return err == nil && got.Total == 350 && got.Count == 2
 	}, 30*time.Second, 200*time.Millisecond)
 
+	waitDLQ(t, topic, func(l []kafkax.DeadLetter) bool { return len(l) > 0 })
 	letters := listDLQ(t, topic)
 	require.Len(t, letters, 3)
 	for i, code := range []string{"event_invalid", "event_unknown_type", "account_not_found"} {
