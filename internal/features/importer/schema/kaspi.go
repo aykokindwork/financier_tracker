@@ -15,8 +15,18 @@ type KaspiOperation struct {
 
 type KaspiImportResponse struct {
 	ImportResponse
-	Pending       int `json:"pending"`
-	Uncategorized int `json:"uncategorized"`
+	Pending       int           `json:"pending"`
+	Uncategorized int           `json:"uncategorized"`
+	Balance       *KaspiBalance `json:"balance"`
+}
+
+// KaspiBalance это остаток на конец последнего дня выписки. Difference больше нуля: у нас денег больше, чем в банке.
+type KaspiBalance struct {
+	Date           string `json:"date"`
+	Statement      int64  `json:"statement"`
+	Account        int64  `json:"account"`
+	Difference     int64  `json:"difference"`
+	OpeningUpdated bool   `json:"opening_updated"`
 }
 
 type KaspiTotals struct {
@@ -32,4 +42,5 @@ type KaspiPreviewResponse struct {
 	Errors     []ImportRowError `json:"errors"`
 	Totals     *KaspiTotals     `json:"totals"`
 	Operations []KaspiOperation `json:"operations"`
+	Balance    *KaspiBalance    `json:"balance"`
 }

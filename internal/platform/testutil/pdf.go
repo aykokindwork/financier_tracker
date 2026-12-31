@@ -124,6 +124,11 @@ type KaspiRow struct {
 // KaspiStatementOf собирает PDF из операций (новые первыми) и сам считает итоги в шапке.
 // Виды только два: расход это «Покупка», приход это «Пополнение».
 func KaspiStatementOf(rows ...KaspiRow) []byte {
+	return KaspiStatementFor("начало", "конец", 0, rows...)
+}
+
+// KaspiStatementFor это выписка за дни from..to (вида 01.12.26) с остатком opening до первой операции.
+func KaspiStatementFor(from, to string, opening int64, rows ...KaspiRow) []byte {
 	const perPage = 40
 
 	var income, expense int64
@@ -138,10 +143,10 @@ func KaspiStatementOf(rows ...KaspiRow) []byte {
 	pages := []PDFPage{{Texts: []PDFText{
 		{40, 700, "АО «Kaspi Bank», выписка по Kaspi Gold"},
 		{43, 532, "Краткое содержание операций по карте:"},
-		{43, 516, "Доступно на начало"}, {240, 516, kaspiAmount(0)},
+		{43, 516, "Доступно на " + from}, {240, 516, kaspiAmount(opening)},
 		{43, 500, "Пополнения"}, {240, 500, kaspiAmount(income)},
 		{43, 484, "Покупки"}, {240, 484, kaspiAmount(expense)},
-		{43, 468, "Доступно на конец"}, {240, 468, kaspiAmount(income + expense)},
+		{43, 468, "Доступно на " + to}, {240, 468, kaspiAmount(opening + income + expense)},
 		{59, 334, "Дата"}, {134, 334, "Сумма"}, {243, 334, "Операция"}, {300, 334, "Детали"},
 	}}}
 	for i, r := range rows {

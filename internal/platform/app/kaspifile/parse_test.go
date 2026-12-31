@@ -161,6 +161,7 @@ func TestParse_Languages(t *testing.T) {
 			require.Empty(t, st.Errors)
 			require.Equal(t, 1, st.Pending)
 			require.Equal(t, &Totals{Expected: 87864000, Actual: 87864000, Match: true}, st.Totals)
+			require.Equal(t, &Period{Opening: 0, From: day(1), To: day(5)}, st.Period)
 			require.Equal(t, Keys(1, want), Keys(1, st.Operations))
 			for i := range st.Operations {
 				require.NotEmpty(t, st.Operations[i].Details)
@@ -168,6 +169,17 @@ func TestParse_Languages(t *testing.T) {
 			}
 			require.Equal(t, want, st.Operations)
 		})
+	}
+}
+
+// Остатку без дат или с несошедшимися итогами верить нельзя.
+func TestPeriod_NotTrusted(t *testing.T) {
+	good := summary{balances: []int64{5, 7}, days: []time.Time{day(1), day(5)}}
+	require.NotNil(t, period(good, &Totals{Match: true}))
+	require.Nil(t, period(good, &Totals{}))
+	require.Nil(t, period(good, nil))
+	for _, days := range [][]time.Time{{{}, day(5)}, {day(1), {}}, {day(5), day(1)}} {
+		require.Nil(t, period(summary{balances: good.balances, days: days}, &Totals{Match: true}))
 	}
 }
 
@@ -187,6 +199,7 @@ func TestParse_RealStatements(t *testing.T) {
 		require.NoError(t, err)
 		require.Zero(t, len(st.Errors), "row errors")
 		require.True(t, st.Totals != nil && st.Totals.Match, "totals must match")
+		require.True(t, st.Period != nil, "opening balance and dates must be found")
 
 		other := 0
 		for _, op := range st.Operations {

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aykokindwork/financier_tracker/internal/features/account/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
@@ -39,14 +40,15 @@ func (r *SetOpeningRequest) Validate() (err error) {
 type OpeningResponse struct {
 	Amount int64  `json:"amount"`
 	Date   string `json:"date"`
+	Source string `json:"source"` // manual: ввёл человек, statement: взято из выписки
 }
 
-func NewOpening(amount *int64, date *time.Time) *OpeningResponse {
-	if amount == nil || date == nil {
+func NewOpening(a model.Account) *OpeningResponse {
+	if a.OpeningDate == nil {
 		return nil
 	}
 
-	return &OpeningResponse{Amount: *amount, Date: date.Format(dayLayout)}
+	return &OpeningResponse{Amount: *a.OpeningAmount, Date: a.OpeningDate.Format(dayLayout), Source: *a.OpeningSource}
 }
 
 type AccountResponse struct {

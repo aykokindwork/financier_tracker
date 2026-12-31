@@ -55,6 +55,7 @@ func (h *KaspiImportHandler) Import(c *gin.Context) {
 			ImportResponse: toImportResponse(res),
 			Pending:        res.Pending,
 			Uncategorized:  res.Uncategorized,
+			Balance:        toKaspiBalance(res.Balance),
 		})
 		return
 	}
@@ -68,6 +69,20 @@ func (h *KaspiImportHandler) Import(c *gin.Context) {
 	c.JSON(http.StatusOK, toKaspiPreviewResponse(res))
 }
 
+func toKaspiBalance(b *model.KaspiBalance) *schema.KaspiBalance {
+	if b == nil {
+		return nil
+	}
+
+	return &schema.KaspiBalance{
+		Date:           b.Date.Format("2006-01-02"),
+		Statement:      b.Statement,
+		Account:        b.Account,
+		Difference:     b.Account - b.Statement,
+		OpeningUpdated: b.OpeningUpdated,
+	}
+}
+
 func toKaspiPreviewResponse(p model.KaspiPreview) schema.KaspiPreviewResponse {
 	out := schema.KaspiPreviewResponse{
 		TotalRows:  p.TotalRows,
@@ -75,6 +90,7 @@ func toKaspiPreviewResponse(p model.KaspiPreview) schema.KaspiPreviewResponse {
 		Failed:     p.Failed,
 		Errors:     make([]schema.ImportRowError, 0, len(p.Errors)),
 		Operations: make([]schema.KaspiOperation, 0, len(p.Operations)),
+		Balance:    toKaspiBalance(p.Balance),
 	}
 
 	for _, e := range p.Errors {

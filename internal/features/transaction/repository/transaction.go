@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	categorymodel "github.com/aykokindwork/financier_tracker/internal/features/category/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
@@ -277,4 +278,14 @@ func insertEvent(ctx context.Context, tx *gorm.DB, eventType string, userID int6
 
 	return tx.Exec("INSERT INTO outbox_events (event_type, user_id, trace_parent, payload) VALUES (?, ?, ?, ?::jsonb)",
 		eventType, userID, tracing.Inject(ctx), string(payload)).Error
+}
+
+// SumByAccount это доходы минус расходы по счёту. from включительно, to нет.
+func (r *TransactionRepository) SumByAccount(ctx context.Context, userID, accountID int64, from, to time.Time) (int64, error) {
+	var sum int64
+	err := r.db.WithContext(ctx).Model(&model.Transaction{}).
+		Select("COALESCE(SUM(CASE kind WHEN 'income' THEN amount ELSE -amount END), 0)::bigint").
+		Where("user_id = ? AND account_id = ? AND occurred_at >= ? AND occurred_at < ?", userID, accountID, from, to).
+		Scan(&sum).Error
+	return sum, err
 }
