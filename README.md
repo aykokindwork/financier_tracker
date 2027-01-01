@@ -26,7 +26,7 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 ## API (кратко)
 | Метод | Путь | Описание |
 |---|---|---|
-| POST | /auth/register, /auth/login | регистрация; вход возвращает `access_token` (15 минут) и `refresh_token` (30 дней без обновлений) |
+| POST | /auth/register, /auth/login | регистрация; вход возвращает `access_token` (15 минут) и `refresh_token` (30 дней без обновлений). Сроки: `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL` |
 | POST | /auth/refresh | новая пара токенов: `{"refresh_token": "..."}`. Ответ 401: нужно войти заново |
 | POST | /auth/logout | закрыть текущую сессию, ответ 204 |
 | POST | /auth/password | сменить пароль: `{"current_password": "...", "new_password": "..."}`, ответ 204 |

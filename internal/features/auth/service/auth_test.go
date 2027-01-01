@@ -21,7 +21,7 @@ var ctx = context.Background()
 
 func newAuth() (*AuthService, *fakeUserRepo) {
 	repo := newFakeUserRepo()
-	return NewAuthService(repo, testSecret, time.Hour), repo
+	return NewAuthService(repo, testSecret, time.Hour, 24*time.Hour), repo
 }
 
 func TestRegister_NormalizesEmailAndHashesPassword(t *testing.T) {
@@ -96,8 +96,8 @@ func TestAuthenticate_RejectsBadTokens(t *testing.T) {
 	good, err := s.Login(ctx, testIP, "a@b.com", "password123")
 	require.NoError(t, err)
 
-	other := NewAuthService(repo, "another-secret-0987654321", time.Hour)
-	expired := NewAuthService(repo, testSecret, -time.Minute)
+	other := NewAuthService(repo, "another-secret-0987654321", time.Hour, 24*time.Hour)
+	expired := NewAuthService(repo, testSecret, -time.Minute, 24*time.Hour)
 	expiredToken, err := expired.Login(ctx, testIP, "a@b.com", "password123")
 	require.NoError(t, err)
 

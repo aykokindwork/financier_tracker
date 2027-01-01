@@ -57,7 +57,7 @@ func (e *env) skip(t *testing.T, d time.Duration) {
 
 // Access истекает по-настоящему, а человек продолжает работать без пароля.
 func TestRefreshDB_AccessExpires(t *testing.T) {
-	e := newEnvTTL(t, 2*time.Second)
+	e := newEnvTTL(t, 2*time.Second, time.Hour)
 	e.newUser(t, "anya@test.io")
 	first := e.enter(t, "anya@test.io", "password123")
 	for table, rows := range e.dump(t) {
@@ -85,6 +85,20 @@ func TestRefreshDB_SessionLifetime(t *testing.T) {
 	}
 
 	e.skip(t, 30*24*time.Hour+time.Second)
+	e.refreshFails(t, token, "unauthorized")
+}
+
+// Срок refresh берётся из настроек, и каждое обновление отсчитывает его заново. Время настоящее.
+func TestRefreshDB_ConfiguredLifetime(t *testing.T) {
+	e := newEnvTTL(t, time.Second, 3*time.Second)
+	e.newUser(t, "anya@test.io")
+	token := e.enter(t, "anya@test.io", "password123").Refresh
+	for range 3 { // вместе 6 секунд, вдвое больше срока
+		time.Sleep(2 * time.Second)
+		token = e.refresh(t, token).Refresh
+	}
+
+	time.Sleep(3100 * time.Millisecond)
 	e.refreshFails(t, token, "unauthorized")
 }
 
@@ -307,7 +321,7 @@ func (d *device) get(path string) error {
 
 // Два устройства по четыре вкладки работают 12 секунд, access живёт 2. Никого не должно выкинуть.
 func TestRefreshDB_ConcurrentRealClients(t *testing.T) {
-	e := newEnvTTL(t, 2*time.Second)
+	e := newEnvTTL(t, 2*time.Second, time.Hour)
 	e.newUser(t, "anya@test.io")
 	devices := []*device{{e: e}, {e: e}}
 	for _, d := range devices {

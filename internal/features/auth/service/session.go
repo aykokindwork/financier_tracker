@@ -17,7 +17,7 @@ import (
 func (s *AuthService) openSession(ctx context.Context, u model.User) (model.Tokens, error) {
 	now := time.Now()
 	secret := newRefreshSecret()
-	id, err := s.repo.CreateSession(ctx, u, hashRefreshSecret(secret), now.Add(sessionTTL))
+	id, err := s.repo.CreateSession(ctx, u, hashRefreshSecret(secret), now.Add(s.refreshTTL))
 	if err != nil {
 		return model.Tokens{}, err
 	}
@@ -30,7 +30,7 @@ func (s *AuthService) tokens(userID int64, sessionID, refreshSecret string, now 
 		ID:        sessionID,
 		Subject:   strconv.FormatInt(userID, 10),
 		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(now.Add(s.ttl)),
+		ExpiresAt: jwt.NewNumericDate(now.Add(s.accessTTL)),
 	}
 	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
 	return model.Tokens{Access: access, Refresh: sessionID + "." + refreshSecret}, err

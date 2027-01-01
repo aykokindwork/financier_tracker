@@ -30,20 +30,24 @@ type UserRepo interface {
 type AuthService struct {
 	repo   UserRepo
 	secret []byte
-	ttl    time.Duration // срок access-токена
-	limit  attemptLimit  // пароль
+	limit  attemptLimit // пароль
 
 	resetLimit attemptLimit // письма
+
+	accessTTL  time.Duration
+	refreshTTL time.Duration // сколько сессия живёт без обновлений
 }
 
-func NewAuthService(repo UserRepo, secret string, ttl time.Duration) *AuthService {
+func NewAuthService(repo UserRepo, secret string, accessTTL, refreshTTL time.Duration) *AuthService {
 	return &AuthService{
 		repo:   repo,
 		secret: []byte(secret),
-		ttl:    ttl,
 		limit:  newLoginLimit(),
 
 		resetLimit: newResetLimit(),
+
+		accessTTL:  accessTTL,
+		refreshTTL: refreshTTL,
 	}
 }
 

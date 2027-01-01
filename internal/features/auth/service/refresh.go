@@ -17,10 +17,8 @@ import (
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
-const (
-	sessionTTL   = 30 * 24 * time.Hour // сколько сессия живёт без обновлений
-	refreshGrace = 30 * time.Second
-)
+// refreshGrace: сколько ещё принимать заменённый токен.
+const refreshGrace = 30 * time.Second
 
 // Refresh меняет refresh-токен на новую пару. Токен одноразовый: если он пришёл второй раз, его,
 // скорее всего, украли, и сессия закрывается. Повтор в течение refreshGrace это обрыв связи
@@ -40,7 +38,7 @@ func (s *AuthService) Refresh(ctx context.Context, token string) (model.Tokens, 
 		SessionID: id,
 		OldHash:   hashRefreshSecret(secret),
 		NewHash:   hashRefreshSecret(next),
-		ExpiresAt: now.Add(sessionTTL),
+		ExpiresAt: now.Add(s.refreshTTL),
 		Grace:     refreshGrace,
 	})
 	if errors.Is(err, apperr.ErrRefreshReused) {
