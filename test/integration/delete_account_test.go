@@ -88,6 +88,7 @@ func (e *env) useEverything(t *testing.T, u user) {
 	cafe := e.newCategory(t, u.token, "Cafe", "expense")
 	ok(e.setBudget(t, u.token, u.categoryID, 100, "USD"))
 
+	e.forgot(t, u.email)
 	e.spendNow(t, u, u.categoryID, 500)
 	id := ok(e.call(t, "POST", "/transactions", u.token, idem("all-1"), txBody(u, 300)))
 	ok(e.call(t, "PATCH", fmt.Sprintf("/transactions/%d", id), u.token, nil, map[string]any{"category_id": cafe, "remember": true}))

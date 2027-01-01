@@ -48,6 +48,19 @@ type DeleteAccountRequest struct {
 
 func (r *DeleteAccountRequest) Validate() error { return nil }
 
+type ForgotPasswordRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+func (r *ForgotPasswordRequest) Validate() error { return nil }
+
+type ResetPasswordRequest struct {
+	Token       string `json:"token"        binding:"required,max=100"`
+	NewPassword string `json:"new_password" binding:"required,min=8"`
+}
+
+func (r *ResetPasswordRequest) Validate() error { return nil }
+
 type UserResponse struct {
 	ID        int64     `json:"id"`
 	Email     string    `json:"email"`

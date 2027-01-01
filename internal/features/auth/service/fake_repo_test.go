@@ -19,6 +19,8 @@ type fakeUserRepo struct {
 	err      error            // ответ проверки сессии
 
 	deletes int // сколько раз вызвали DeleteUser
+
+	resets []string // почты, для которых запросили сброс
 }
 
 func newFakeUserRepo() *fakeUserRepo {
@@ -90,3 +92,18 @@ func (f *fakeUserRepo) DeleteUser(_ context.Context, u model.User) error {
 	delete(f.users, u.Email)
 	return nil
 }
+
+func (f *fakeUserRepo) RequestReset(_ context.Context, email string) error {
+	if f.err != nil {
+		return f.err
+	}
+
+	f.resets = append(f.resets, email)
+	return nil
+}
+
+func (f *fakeUserRepo) FindReset(context.Context, []byte) (string, error) {
+	return "", apperr.ErrResetInvalid
+}
+
+func (f *fakeUserRepo) ResetPassword(context.Context, []byte, string) error { return nil }

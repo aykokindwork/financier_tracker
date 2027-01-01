@@ -49,6 +49,7 @@ type resp struct {
 }
 
 type user struct {
+	email      string
 	token      string
 	accountID  int64
 	categoryID int64
@@ -182,6 +183,7 @@ func (e *env) newUser(t *testing.T, email string) user {
 	cat := decode[txResp](t, r.body)
 
 	return user{
+		email:      email,
 		token:      token,
 		accountID:  acc.ID,
 		categoryID: cat.ID,
