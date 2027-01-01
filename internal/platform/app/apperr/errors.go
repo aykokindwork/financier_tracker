@@ -37,6 +37,9 @@ var (
 	ErrNothingToRemember = New(KindInvalid, "nothing_to_remember", "transaction has no description, remember is not possible")
 )
 
+// Budgets
+var ErrBudgetKind = New(KindInvalid, "budget_needs_expense", "budget is only for expense categories")
+
 // Idempotency
 var (
 	ErrIdempotencyKeyRequired = New(KindInvalid, "idempotency_key_required", "Idempotency-Key header is required")

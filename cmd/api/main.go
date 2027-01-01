@@ -19,6 +19,8 @@ import (
 	auditservice "github.com/aykokindwork/financier_tracker/internal/features/audit/service"
 	authrepository "github.com/aykokindwork/financier_tracker/internal/features/auth/repository"
 	authservice "github.com/aykokindwork/financier_tracker/internal/features/auth/service"
+	budgetrepository "github.com/aykokindwork/financier_tracker/internal/features/budget/repository"
+	budgetservice "github.com/aykokindwork/financier_tracker/internal/features/budget/service"
 	categoryrepository "github.com/aykokindwork/financier_tracker/internal/features/category/repository"
 	categoryservice "github.com/aykokindwork/financier_tracker/internal/features/category/service"
 	importerservice "github.com/aykokindwork/financier_tracker/internal/features/importer/service"
@@ -168,6 +170,7 @@ func run() error {
 		Auth:           authSvc,
 		Accounts:       accountservice.NewAccountService(accountRepo),
 		Categories:     categoryservice.NewCategoryService(categoryRepo),
+		Budgets:        budgetservice.NewBudgetService(budgetrepository.NewBudgetRepository(gdb), categoryRepo),
 		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo),
 		Import:         importerservice.NewImportService(txRepo, accountRepo, categoryRepo, 500, cfg.ImportWorkers),
 		KaspiImport:    importerservice.NewKaspiImportService(txRepo, accountRepo, categoryRepo, ruleRepo, 500, cfg.ImportWorkers),

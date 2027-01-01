@@ -22,6 +22,8 @@ import (
 	accountservice "github.com/aykokindwork/financier_tracker/internal/features/account/service"
 	authrepository "github.com/aykokindwork/financier_tracker/internal/features/auth/repository"
 	authservice "github.com/aykokindwork/financier_tracker/internal/features/auth/service"
+	budgetrepository "github.com/aykokindwork/financier_tracker/internal/features/budget/repository"
+	budgetservice "github.com/aykokindwork/financier_tracker/internal/features/budget/service"
 	categoryrepository "github.com/aykokindwork/financier_tracker/internal/features/category/repository"
 	categoryservice "github.com/aykokindwork/financier_tracker/internal/features/category/service"
 	importerservice "github.com/aykokindwork/financier_tracker/internal/features/importer/service"
@@ -78,6 +80,7 @@ func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 		Auth:           authservice.NewAuthService(authrepository.NewUserRepository(gdb), "integration-test-secret", time.Hour),
 		Accounts:       accountservice.NewAccountService(accountRepo),
 		Categories:     categoryservice.NewCategoryService(categoryRepo),
+		Budgets:        budgetservice.NewBudgetService(budgetrepository.NewBudgetRepository(gdb), categoryRepo),
 		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo),
 		Import:         importerservice.NewImportService(txRepo, accountRepo, categoryRepo, 50, 4),
 		KaspiImport:    importerservice.NewKaspiImportService(txRepo, accountRepo, categoryRepo, categoryrepository.NewCategoryRuleRepository(gdb), 50, 4),

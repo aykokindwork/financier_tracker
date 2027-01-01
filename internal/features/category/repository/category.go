@@ -87,7 +87,7 @@ func (r *CategoryRepository) Rename(ctx context.Context, userID, id int64, name 
 	return storerr.Create(res.Error)
 }
 
-// Delete помечает категорию удалённой и стирает её правила. Если есть операции, ничего не меняет.
+// Delete помечает категорию удалённой и стирает её правила и лимит. Если есть операции, ничего не меняет.
 // FOR UPDATE ждёт тех, кто прямо сейчас пишет операцию, и не пускает новых: см. holdRefs.
 func (r *CategoryRepository) Delete(ctx context.Context, userID, id int64) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -110,6 +110,10 @@ func (r *CategoryRepository) Delete(ctx context.Context, userID, id int64) error
 		}
 
 		if err := tx.Exec("DELETE FROM category_rules WHERE category_id = ?", id).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Exec("DELETE FROM budgets WHERE category_id = ?", id).Error; err != nil {
 			return err
 		}
 
