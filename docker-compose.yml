@@ -12,6 +12,7 @@ services:
       OTLP_ENDPOINT: jaeger:4318
       LOG_FILE: /app/logs/api.log
       SMTP_ADDR: mailpit:1025
+      RATES_URL: http://rates:8090   # не отвечает: api работает, но без пересчёта валют
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:2112:2112"   # метрики
@@ -31,6 +32,47 @@ services:
     environment:
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: postgres://finance:finance@postgres:5432/finance?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # Сервис курсов: своя база и свои миграции. Общий .env не получает: секреты api ему не нужны.
+  rates:
+    build: { context: ., target: rates }
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      RATES_ADDR: ":8090"
+      RATES_DB_DSN: postgres://finance:finance@postgres:5432/rates?sslmode=disable
+      BANK_URL: ${BANK_URL:-https://nationalbank.kz}
+      OTLP_ENDPOINT: jaeger:4318
+      RATES_LOG_FILE: /app/logs/rates.log
+    ports:
+      - "127.0.0.1:8090:8090"   # для make run. Авторизации нет, поэтому только локальный хост
+    volumes: [ "./logs:/app/logs" ]
+    depends_on:
+      rates-migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [ "CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8090/health" ]
+      interval: 5s
+      retries: 10
+    stop_grace_period: 15s
+
+  rates-migrate:
+    build: { context: ., target: migrate }
+    entrypoint: [ "goose", "-dir", "/migrations/rates", "up" ]
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://finance:finance@postgres:5432/rates?sslmode=disable
+    depends_on:
+      rates-db: { condition: service_completed_successfully }
+
+  # Создаёт базу rates, если её ещё нет.
+  rates-db:
+    image: postgres:16
+    entrypoint: [ "sh", "-ec" ]
+    command:
+      - |
+        psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'rates'" | grep -q 1 || createdb rates
+    environment: { PGHOST: postgres, PGUSER: finance, PGPASSWORD: finance, PGDATABASE: postgres }
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -98,7 +140,7 @@ services:
     image: prom/prometheus:v3.5.0
     ports: ["127.0.0.1:9090:9090"]
     volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
-    extra_hosts: ["host.docker.internal:host-gateway"]   # make run и rates работают вне docker
+    extra_hosts: ["host.docker.internal:host-gateway"]   # для make run и make rates
 
   grafana:
     image: grafana/grafana:12.1.0

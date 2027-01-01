@@ -22,7 +22,7 @@ DLQ ?= transactions.events.dlq
 	lint vet test cover test-db test-integration test-stress check check-all \
 	gen-csv seed explain
 
-# Всё сразу: базы, миграции, топики, приложение. Папку logs создаём сами, иначе её создаст Docker от имени root.
+# Всё сразу: базы, миграции, топики, приложение, курсы. Папку logs создаём сами, иначе её создаст Docker от имени root.
 up:
 	mkdir -p logs
 	docker compose up -d --build --wait
@@ -35,8 +35,9 @@ run:
 	docker compose stop api
 	go run ./cmd/api
 
-# Сервис курсов: своя база, свои миграции
+# Сервис курсов без контейнера, для разработки. Контейнер останавливаем: порт один. Вернуть его: make up
 rates:
+	docker compose stop rates
 	@$(call create-db,rates)
 	"$(MAKE)" rates-run
 
@@ -50,6 +51,7 @@ fake-bank:
 
 # Отдельная база, чтобы выдуманные курсы не смешались с настоящими
 rates-fake:
+	docker compose stop rates
 	@$(call create-db,rates_fake)
 	"$(MAKE)" rates-run RATES_DB_DSN="$(subst /rates?,/rates_fake?,$(RATES_DB_DSN))" BANK_URL=http://localhost:8091
 

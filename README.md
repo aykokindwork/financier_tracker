@@ -7,7 +7,7 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 Нужен только Docker (и make):
 
     cp .env.example .env   # задать JWT_SECRET: openssl rand -hex 32
-    make up                # базы, миграции, топики и API на localhost:8080
+    make up                # базы, миграции, топики, курсы и API на localhost:8080
 
 Для разработки без контейнера (нужен Go): `make run`. Он сам остановит контейнер `api`, вернуть его: `make up`.
 Новые миграции для `make run` накатывает `make migrate-up`.
@@ -15,7 +15,7 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 - Логи: `docker compose logs -f api` или `logs/api.log`.
 - Внутри контейнера `localhost` это он сам, поэтому адреса для `api` заданы в `docker-compose.yml` и важнее `.env`.
 - У Kafka два входа: `localhost:9092` для процессов на хосте и `kafka:29092` для контейнеров.
-- Сервис курсов пока запускается только на хосте (`make rates`), API из контейнера его не видит: конвертация валют работает с `make run`.
+- Сервис курсов поднимается вместе со всеми. Разрабатывать его без контейнера: `make rates` рядом с `make run`, вернуть контейнер: `make up`.
 
 ## Проверки
     make lint             # golangci-lint
@@ -250,7 +250,7 @@ finance API → rates → Нацбанк
 ```
 
 ```bash
-make rates                       # второй терминал, рядом с make run
+make up                          # сервис rates запускается вместе с остальными
 curl localhost:8090/health       # {"latest":"2026-12-31","status":"ok"}
 ```
 При первом запуске `rates` около трёх минут загружает курсы за год, более старые даты берёт по первому запросу.
@@ -281,7 +281,8 @@ curl localhost:8090/health       # {"latest":"2026-12-31","status":"ok"}
 Посмотреть поломки на поддельном Нацбанке:
 ```bash
 make fake-bank
-make rates-fake                                # вместо make rates
+make rates-fake                                # остановит контейнер rates
+make run                                       # api в контейнере сервис на хосте не видит
 curl -X POST "localhost:8091/mode?status=500"   # или ?delay=5s
 ```
 Его курсы выдуманные, поэтому лежат в отдельной базе `rates_fake`.

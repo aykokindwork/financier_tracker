@@ -7,4 +7,5 @@ scrape_configs:
       - targets: ["api:2112", "host.docker.internal:2112"]
   - job_name: rates
     static_configs:
-      - targets: ["host.docker.internal:2113"]
+      # так же: контейнер или make rates
+      - targets: ["rates:2113", "host.docker.internal:2113"]
