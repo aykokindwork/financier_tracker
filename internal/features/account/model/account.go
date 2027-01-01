@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 type Account struct {
 	ID        int64 `gorm:"primaryKey"`
@@ -13,6 +17,8 @@ type Account struct {
 	OpeningAmount *int64
 	OpeningDate   *time.Time
 	OpeningSource *string
+
+	DeletedAt gorm.DeletedAt // с этим типом GORM сам прячет удалённые счета
 }
 
 const (

@@ -16,6 +16,8 @@ import (
 type AccountService interface {
 	Create(ctx context.Context, userID int64, name, currency string) (model.Account, error)
 	List(ctx context.Context, userID int64) ([]model.AccountBalance, error)
+	Rename(ctx context.Context, userID, id int64, name string) (model.AccountBalance, error)
+	Delete(ctx context.Context, userID, id int64) error
 	Get(ctx context.Context, userID, id int64) (model.AccountBalance, error)
 	SetOpening(ctx context.Context, userID, id, amount int64, date time.Time) (model.AccountBalance, error)
 }
@@ -99,10 +101,46 @@ func (h *AccountHandler) SetOpening(c *gin.Context) {
 	c.JSON(http.StatusOK, toAccountResponse(a))
 }
 
+func (h *AccountHandler) Rename(c *gin.Context) {
+	id, ok := httpx.ParamID(c, "id")
+	if !ok {
+		return
+	}
+
+	var req schema.RenameAccountRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	out, err := h.svc.Rename(c.Request.Context(), httpx.UserID(c), id, req.Name)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, toAccountResponse(out))
+}
+
+func (h *AccountHandler) Delete(c *gin.Context) {
+	id, ok := httpx.ParamID(c, "id")
+	if !ok {
+		return
+	}
+
+	if err := h.svc.Delete(c.Request.Context(), httpx.UserID(c), id); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
 func Register(r gin.IRoutes, svc AccountService) {
 	h := &AccountHandler{svc: svc}
 	r.POST("/accounts", h.Create)
 	r.GET("/accounts", h.List)
 	r.GET("/accounts/:id", h.Get)
 	r.PUT("/accounts/:id/opening", h.SetOpening)
+	r.PATCH("/accounts/:id", h.Rename)
+	r.DELETE("/accounts/:id", h.Delete)
 }

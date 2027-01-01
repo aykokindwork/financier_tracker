@@ -11,6 +11,8 @@ import (
 
 type AccountRepo interface {
 	Create(ctx context.Context, a *model.Account) error
+	Rename(ctx context.Context, userID, id int64, name string) error
+	Delete(ctx context.Context, userID, id int64) error
 	ListBalances(ctx context.Context, userID int64, until time.Time) ([]model.AccountBalance, error)
 	GetBalance(ctx context.Context, userID, id int64, until time.Time) (model.AccountBalance, error)
 	SetOpening(ctx context.Context, userID, id, amount int64, date time.Time) error
@@ -74,4 +76,16 @@ func (s *AccountService) SetOpening(
 // tomorrow это начало завтрашнего дня UTC. Операции с будущей датой на баланс пока не влияют.
 func tomorrow() time.Time {
 	return time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1)
+}
+
+func (s *AccountService) Rename(ctx context.Context, userID, id int64, name string) (model.AccountBalance, error) {
+	if err := s.repo.Rename(ctx, userID, id, name); err != nil {
+		return model.AccountBalance{}, err
+	}
+
+	return s.Get(ctx, userID, id)
+}
+
+func (s *AccountService) Delete(ctx context.Context, userID, id int64) error {
+	return s.repo.Delete(ctx, userID, id)
 }

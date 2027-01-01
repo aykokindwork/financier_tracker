@@ -13,6 +13,8 @@ import (
 type CategoryService interface {
 	Create(ctx context.Context, userID int64, name, kind string) (model.Category, error)
 	List(ctx context.Context, userID int64) ([]model.Category, error)
+	Rename(ctx context.Context, userID, id int64, name string) (model.Category, error)
+	Delete(ctx context.Context, userID, id int64) error
 }
 
 type CategoryHandler struct{ svc CategoryService }
@@ -56,8 +58,44 @@ func (h *CategoryHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+func (h *CategoryHandler) Rename(c *gin.Context) {
+	id, ok := httpx.ParamID(c, "id")
+	if !ok {
+		return
+	}
+
+	var req schema.RenameCategoryRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	out, err := h.svc.Rename(c.Request.Context(), httpx.UserID(c), id, req.Name)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, toCategoryResponse(out))
+}
+
+func (h *CategoryHandler) Delete(c *gin.Context) {
+	id, ok := httpx.ParamID(c, "id")
+	if !ok {
+		return
+	}
+
+	if err := h.svc.Delete(c.Request.Context(), httpx.UserID(c), id); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
 func Register(r gin.IRoutes, svc CategoryService) {
 	h := &CategoryHandler{svc: svc}
 	r.POST("/categories", h.Create)
 	r.GET("/categories", h.List)
+	r.PATCH("/categories/:id", h.Rename)
+	r.DELETE("/categories/:id", h.Delete)
 }

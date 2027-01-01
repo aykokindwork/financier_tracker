@@ -3,11 +3,14 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	categorymodel "github.com/aykokindwork/financier_tracker/internal/features/category/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/tracing"
 	"github.com/aykokindwork/financier_tracker/internal/platform/storage/storerr"
 	"gorm.io/gorm"
@@ -34,6 +37,10 @@ func (r *TransactionRepository) CreateIdempotent(
 ) (model.Transaction, bool, error) {
 	var created bool
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := holdRefs(tx, *t); err != nil {
+			return err
+		}
+
 		res := tx.Clauses(clause.OnConflict{
 			Columns: []clause.Column{
 				{Name: "user_id"},
@@ -133,24 +140,21 @@ func (r *TransactionRepository) CreateBatch(
 		" ev AS (" + insertEvents + "ins)" +
 		" SELECT idempotency_key FROM ins")
 	args = append(args, tracing.Inject(ctx))
-	rows, err := r.db.WithContext(ctx).Raw(sb.String(), args...).Rows()
+	var keys []string
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := holdRefs(tx, txs...); err != nil {
+			return err
+		}
+
+		return tx.Raw(sb.String(), args...).Scan(&keys).Error
+	})
 	if err != nil {
 		return 0, nil, err
 	}
-	defer rows.Close()
 
-	inserted := make(map[string]struct{}, len(txs))
-	for rows.Next() {
-		var key string
-		if err := rows.Scan(&key); err != nil {
-			return 0, nil, err
-		}
-
+	inserted := make(map[string]struct{}, len(keys))
+	for _, key := range keys {
 		inserted[key] = struct{}{}
-	}
-
-	if err := rows.Err(); err != nil {
-		return 0, nil, err
 	}
 
 	var skipped []int
@@ -206,6 +210,12 @@ func (r *TransactionRepository) Update(
 
 		old := t
 		apply(&t, p)
+		if p.CategoryID != nil || t.TransferAccountID != nil {
+			if err := holdRefs(tx, t); err != nil {
+				return err
+			}
+		}
+
 		if err := tx.Select("category_id", "amount", "occurred_at", "description", "transfer_account_id").Updates(&t).Error; err != nil {
 			return err
 		}
@@ -257,6 +267,41 @@ func lock(tx *gorm.DB, userID, id int64, t *model.Transaction) error {
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("id = ? AND user_id = ?", id, userID).First(t).Error
 	return storerr.Find(err)
+}
+
+// holdRefs проверяет, что счета и категории операций не удалены, и до конца транзакции не даёт их удалить.
+// Проверки в сервисе мало: между ней и записью счёт могли удалить. FOR KEY SHARE не мешает
+// другим операциям, ждёт только удаление счёта (FOR UPDATE).
+func holdRefs(tx *gorm.DB, txs ...model.Transaction) error {
+	accounts, categories := map[int64]struct{}{}, map[int64]struct{}{}
+	for _, t := range txs {
+		accounts[t.AccountID] = struct{}{}
+		categories[t.CategoryID] = struct{}{}
+		if t.TransferAccountID != nil {
+			accounts[*t.TransferAccountID] = struct{}{}
+		}
+	}
+
+	if err := hold(tx, "accounts", accounts, apperr.ErrAccountNotFound); err != nil {
+		return err
+	}
+
+	return hold(tx, "categories", categories, apperr.ErrCategoryNotFound)
+}
+
+func hold(tx *gorm.DB, table string, ids map[int64]struct{}, notFound error) error {
+	var found []int64
+	err := tx.Table(table).Clauses(clause.Locking{Strength: "KEY SHARE"}).
+		Where("id IN ? AND deleted_at IS NULL", slices.Collect(maps.Keys(ids))).Pluck("id", &found).Error
+	if err != nil {
+		return err
+	}
+
+	if len(found) != len(ids) {
+		return notFound
+	}
+
+	return nil
 }
 
 func apply(t *model.Transaction, p model.TransactionPatch) {
