@@ -4,10 +4,18 @@
 Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 
 ## Запуск
-    cp .env.example .env
-    make up
-    make migrate-up
-    make run
+Нужен только Docker (и make):
+
+    cp .env.example .env   # задать JWT_SECRET: openssl rand -hex 32
+    make up                # базы, миграции, топики и API на localhost:8080
+
+Для разработки без контейнера (нужен Go): `make run`. Он сам остановит контейнер `api`, вернуть его: `make up`.
+Новые миграции для `make run` накатывает `make migrate-up`.
+
+- Логи: `docker compose logs -f api` или `logs/api.log`.
+- Внутри контейнера `localhost` это он сам, поэтому адреса для `api` заданы в `docker-compose.yml` и важнее `.env`.
+- У Kafka два входа: `localhost:9092` для процессов на хосте и `kafka:29092` для контейнеров.
+- Сервис курсов пока запускается только на хосте (`make rates`), API из контейнера его не видит: конвертация валют работает с `make run`.
 
 ## Проверки
     make lint             # golangci-lint

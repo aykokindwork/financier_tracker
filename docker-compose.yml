@@ -1,4 +1,45 @@
 services:
+  # Порядок: postgres и kafka готовы -> миграции и топики -> api.
+  api:
+    build: { context: ., target: api }
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"   # пользователь хоста: нужны права на запись в ./logs
+    env_file: [ { path: .env, required: false } ]   # JWT_SECRET и настройки импорта
+    environment:   # важнее, чем .env: внутри контейнера localhost это он сам
+      HTTP_ADDR: ":8080"
+      DB_DSN: postgres://finance:finance@postgres:5432/finance?sslmode=disable
+      KAFKA_BROKERS: kafka:29092
+      MONGO_URI: mongodb://mongo:27017
+      OTLP_ENDPOINT: jaeger:4318
+      LOG_FILE: /app/logs/api.log
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:2112:2112"   # метрики
+    volumes: [ "./logs:/app/logs" ]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      kafka-topics: { condition: service_completed_successfully }
+      mongo: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/healthz" ]
+      interval: 5s
+      retries: 10
+    stop_grace_period: 30s   # время закончить запросы и события
+
+  migrate:
+    build: { context: ., target: migrate }
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://finance:finance@postgres:5432/finance?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  kafka-topics:
+    image: apache/kafka:3.9.1
+    entrypoint: [ "sh", "/kafka-topics.sh" ]
+    volumes: [ "./scripts/kafka-topics.sh:/kafka-topics.sh:ro" ]
+    depends_on:
+      kafka: { condition: service_healthy }
+
   postgres:
     image: postgres:16
     environment:
@@ -18,10 +59,12 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      # Kafka сама говорит клиенту, куда ходить дальше, поэтому входа два:
+      # PLAINTEXT для процессов на хосте (make run, тесты), DOCKER для контейнеров.
+      KAFKA_LISTENERS: PLAINTEXT://:9092,DOCKER://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,DOCKER://kafka:29092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,DOCKER:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -36,7 +79,7 @@ services:
 
   mongo:
     image: mongo:8.0
-    ports: [ "127.0.0.1:27017:27017" ]   # без пароля, поэтому только с твоей машины
+    ports: [ "127.0.0.1:27017:27017" ]   # без пароля, поэтому доступ только с локального хоста
     volumes: [ mongodata:/data/db ]
     healthcheck:
       test: [ "CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok" ]
@@ -47,7 +90,7 @@ services:
     image: prom/prometheus:v3.5.0
     ports: ["127.0.0.1:9090:9090"]
     volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
-    extra_hosts: ["host.docker.internal:host-gateway"]   # приложение работает вне docker
+    extra_hosts: ["host.docker.internal:host-gateway"]   # make run и rates работают вне docker
 
   grafana:
     image: grafana/grafana:12.1.0

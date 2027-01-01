@@ -45,7 +45,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      # То же самое, что ты запускаешь у себя: go vet и тесты с -race.
+      # Те же проверки, что и при локальной разработке: go vet и тесты с -race.
       - run: make check
 
   integration:
