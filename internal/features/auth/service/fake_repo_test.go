@@ -2,18 +2,25 @@ package service
 
 import (
 	"context"
+	"strconv"
+	"sync"
+	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/features/auth/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
 type fakeUserRepo struct {
+	mu     sync.Mutex
 	users  map[string]model.User
 	nextID int64
+
+	sessions map[string]int64 // номер сессии -> пользователь
+	err      error            // ответ проверки сессии
 }
 
 func newFakeUserRepo() *fakeUserRepo {
-	return &fakeUserRepo{users: map[string]model.User{}}
+	return &fakeUserRepo{users: map[string]model.User{}, sessions: map[string]int64{}}
 }
 
 func (f *fakeUserRepo) Create(_ context.Context, u *model.User) error {
@@ -34,4 +41,44 @@ func (f *fakeUserRepo) GetByEmail(_ context.Context, email string) (model.User, 
 	}
 
 	return u, nil
+}
+
+func (f *fakeUserRepo) GetByID(_ context.Context, id int64) (model.User, error) {
+	for _, u := range f.users {
+		if u.ID == id {
+			return u, nil
+		}
+	}
+
+	return model.User{}, apperr.ErrNotFound
+}
+
+func (f *fakeUserRepo) CreateSession(_ context.Context, u model.User, _ time.Time) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	id := strconv.FormatInt(f.nextID, 10)
+	f.sessions[id] = u.ID
+	return id, nil
+}
+
+func (f *fakeUserRepo) SessionExists(_ context.Context, userID int64, id string) (bool, error) {
+	return f.sessions[id] == userID, f.err
+}
+
+func (f *fakeUserRepo) DeleteSession(_ context.Context, id string) error {
+	delete(f.sessions, id)
+	return nil
+}
+
+func (f *fakeUserRepo) ChangePassword(_ context.Context, u model.User, newHash, keepID string) error {
+	u.PasswordHash = newHash
+	f.users[u.Email] = u
+	for id, userID := range f.sessions {
+		if userID == u.ID && id != keepID {
+			delete(f.sessions, id)
+		}
+	}
+
+	return nil
 }

@@ -1,0 +1,105 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/aykokindwork/financier_tracker/internal/features/auth/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+)
+
+// openSession записывает вход в базу и выдаёт токен с номером сессии.
+func (s *AuthService) openSession(ctx context.Context, u model.User) (string, error) {
+	now := time.Now()
+	expiresAt := now.Add(s.ttl)
+	id, err := s.repo.CreateSession(ctx, u, expiresAt)
+	if err != nil {
+		return "", err
+	}
+
+	claims := jwt.RegisteredClaims{
+		ID:        id,
+		Subject:   strconv.FormatInt(u.ID, 10),
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(expiresAt),
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
+}
+
+// Authenticate проверяет подпись и срок токена, потом что сессию не закрыли.
+// Любая другая ошибка, кроме ErrUnauthorized, значит, что проверить не удалось.
+func (s *AuthService) Authenticate(ctx context.Context, token string) (userID int64, sessionID string, err error) {
+	claims := &jwt.RegisteredClaims{}
+	t, err := jwt.ParseWithClaims(token, claims,
+		func(*jwt.Token) (any, error) { return s.secret, nil },
+		jwt.WithValidMethods([]string{"HS256"}),
+	)
+	if err != nil || !t.Valid || claims.ID == "" {
+		return 0, "", apperr.ErrUnauthorized
+	}
+
+	userID, err = strconv.ParseInt(claims.Subject, 10, 64)
+	if err != nil {
+		return 0, "", apperr.ErrUnauthorized
+	}
+
+	ok, err := s.repo.SessionExists(ctx, userID, claims.ID)
+	if err != nil {
+		return 0, "", err
+	}
+
+	if !ok {
+		return 0, "", apperr.ErrUnauthorized
+	}
+
+	return userID, claims.ID, nil
+}
+
+// Logout закрывает одну сессию, на других устройствах вход остаётся.
+func (s *AuthService) Logout(ctx context.Context, sessionID string) error {
+	return s.repo.DeleteSession(ctx, sessionID)
+}
+
+// ChangePassword оставляет открытой только текущую сессию.
+// Старый пароль угадывать нельзя: попытки общие со входом.
+func (s *AuthService) ChangePassword(
+	ctx context.Context,
+	ip string,
+	userID int64,
+	sessionID, current, next string,
+) error {
+	u, err := s.repo.GetByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	if err := s.limit.take(ip, u.Email); err != nil {
+		return err
+	}
+
+	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(current)) != nil {
+		return apperr.ErrWrongPassword
+	}
+
+	hash, err := hashPassword(next)
+	if err == nil {
+		err = s.repo.ChangePassword(ctx, u, hash, sessionID)
+	}
+
+	if errors.Is(err, apperr.ErrWrongPassword) {
+		return err
+	}
+
+	if err != nil {
+		s.limit.giveBack(ip, u.Email)
+		return err
+	}
+
+	s.limit.success(ip, u.Email)
+	return nil
+}

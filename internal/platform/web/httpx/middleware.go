@@ -24,14 +24,15 @@ import (
 
 const (
 	userIDKey                 = "userID"
+	sessionIDKey              = "sessionID"
 	statusClientClosedRequest = 499
 )
 
-type TokenParser interface {
-	ParseToken(token string) (int64, error)
+type Authenticator interface {
+	Authenticate(ctx context.Context, token string) (userID int64, sessionID string, err error)
 }
 
-func Auth(p TokenParser) gin.HandlerFunc {
+func Auth(a Authenticator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
 		if !ok || token == "" {
@@ -40,20 +41,26 @@ func Auth(p TokenParser) gin.HandlerFunc {
 			return
 		}
 
-		uid, err := p.ParseToken(token)
+		uid, sid, err := a.Authenticate(c.Request.Context(), token)
 		if err != nil {
-			_ = c.Error(apperr.ErrUnauthorized)
+			_ = c.Error(err)
 			c.Abort()
 			return
 		}
 
 		c.Set(userIDKey, uid)
+		c.Set(sessionIDKey, sid)
 		c.Next()
 	}
 }
 
 func UserID(c *gin.Context) int64 {
 	return c.GetInt64(userIDKey)
+}
+
+// SessionID это номер текущего входа, есть только после Auth.
+func SessionID(c *gin.Context) string {
+	return c.GetString(sessionIDKey)
 }
 
 // errors

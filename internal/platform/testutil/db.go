@@ -22,7 +22,7 @@ import (
 func OpenTestDB(t *testing.T) (*gorm.DB, *sql.DB) {
 	t.Helper()
 	return open(t, "TEST_DB_DSN", migrationsDir(),
-		"transactions, outbox_events, processed_events, monthly_totals, category_rules, budget_alerts, budgets, categories, accounts, users")
+		"transactions, outbox_events, processed_events, monthly_totals, category_rules, budget_alerts, budgets, categories, accounts, sessions, users")
 }
 
 // OpenRatesTestDB то же самое для базы сервиса rates (TEST_RATES_DB_DSN).

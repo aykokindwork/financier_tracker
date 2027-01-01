@@ -35,6 +35,13 @@ func (r *LoginRequest) Validate() error {
 	return nil
 }
 
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required"`
+	NewPassword     string `json:"new_password"     binding:"required,min=8"`
+}
+
+func (r *ChangePasswordRequest) Validate() error { return nil }
+
 type UserResponse struct {
 	ID        int64     `json:"id"`
 	Email     string    `json:"email"`

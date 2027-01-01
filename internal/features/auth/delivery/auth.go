@@ -13,7 +13,9 @@ import (
 type AuthService interface {
 	Register(ctx context.Context, email, password string) (model.User, error)
 	Login(ctx context.Context, ip, email, password string) (string, error)
-	ParseToken(token string) (int64, error)
+	Authenticate(ctx context.Context, token string) (userID int64, sessionID string, err error)
+	Logout(ctx context.Context, sessionID string) error
+	ChangePassword(ctx context.Context, ip string, userID int64, sessionID, current, next string) error
 }
 
 type AuthHandler struct{ svc AuthService }
@@ -52,9 +54,41 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	c.JSON(http.StatusOK, schema.TokenResponse{AccessToken: token})
 }
 
+func (h *AuthHandler) Logout(c *gin.Context) {
+	if err := h.svc.Logout(c.Request.Context(), httpx.SessionID(c)); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+func (h *AuthHandler) ChangePassword(c *gin.Context) {
+	var req schema.ChangePasswordRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	err := h.svc.ChangePassword(c.Request.Context(), c.ClientIP(), httpx.UserID(c), httpx.SessionID(c),
+		req.CurrentPassword, req.NewPassword)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
 // Register подключает маршруты, доступные без токена.
 func Register(r gin.IRoutes, svc AuthService) {
 	h := &AuthHandler{svc: svc}
 	r.POST("/auth/register", h.Register)
 	r.POST("/auth/login", h.Login)
+}
+
+// RegisterPrivate подключает маршруты, которым нужен токен.
+func RegisterPrivate(r gin.IRoutes, svc AuthService) {
+	h := &AuthHandler{svc: svc}
+	r.POST("/auth/logout", h.Logout)
+	r.POST("/auth/password", h.ChangePassword)
 }

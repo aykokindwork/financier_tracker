@@ -46,6 +46,7 @@ func Register(r *gin.Engine, h Handler) {
 	authdelivery.Register(r, h.Auth)
 
 	api := r.Group("/", httpx.Auth(h.Auth))
+	authdelivery.RegisterPrivate(api, h.Auth)
 	accountdelivery.Register(api, h.Accounts)
 	categorydelivery.Register(api, h.Categories)
 	budgetdelivery.Register(api, h.Budgets, h.BudgetAlerts)

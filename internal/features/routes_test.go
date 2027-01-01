@@ -65,12 +65,21 @@ func (f fakeAuth) Login(context.Context, string, string, string) (string, error)
 	return "good", nil
 }
 
-func (fakeAuth) ParseToken(token string) (int64, error) {
-	if token == "good" {
-		return 42, nil
+func (fakeAuth) Authenticate(_ context.Context, token string) (int64, string, error) {
+	switch token {
+	case "good":
+		return 42, "session", nil
+	case "db down":
+		return 0, "", apperr.ErrStorageUnavailable
+	default:
+		return 0, "", apperr.ErrUnauthorized
 	}
+}
 
-	return 0, apperr.ErrInvalidCredentials
+func (fakeAuth) Logout(context.Context, string) error { return nil }
+
+func (fakeAuth) ChangePassword(context.Context, string, int64, string, string, string) error {
+	return nil
 }
 
 type fakeAccounts struct{ gotUserID int64 }
@@ -193,6 +202,7 @@ func TestAuthMiddleware(t *testing.T) {
 		{"wrong scheme", "Token good", http.StatusUnauthorized},
 		{"empty bearer", "Bearer ", http.StatusUnauthorized},
 		{"garbage token", "Bearer garbage", http.StatusUnauthorized},
+		{"cannot check", "Bearer db down", http.StatusServiceUnavailable},
 		{"valid token", "Bearer good", http.StatusOK},
 	}
 	for _, tc := range cases {
@@ -203,8 +213,8 @@ func TestAuthMiddleware(t *testing.T) {
 			rec := do(r, http.MethodGet, "/accounts", "", tc.header)
 
 			require.Equal(t, tc.status, rec.Code)
-			if tc.status == http.StatusUnauthorized {
-				require.Equal(t, "unauthorized", errCode(t, rec))
+			if tc.status != http.StatusOK {
+				require.Equal(t, tc.status == http.StatusUnauthorized, errCode(t, rec) == "unauthorized")
 				require.Zero(t, acc.gotUserID) // до хендлера запрос не дошёл
 			} else {
 				require.Equal(t, int64(42), acc.gotUserID) // user_id взят из токена
