@@ -20,6 +20,7 @@ type UserRepo interface {
 	SessionExists(ctx context.Context, userID int64, id string) (bool, error)
 	DeleteSession(ctx context.Context, id string) error
 	ChangePassword(ctx context.Context, u model.User, newHash, keepID string) error
+	DeleteUser(ctx context.Context, u model.User) error
 }
 
 type AuthService struct {

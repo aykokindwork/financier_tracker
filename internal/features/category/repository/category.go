@@ -60,7 +60,7 @@ func (r *CategoryRepository) Ensure(
 		DoNothing:   true,
 	}).Create(&rows).Error
 	if err != nil {
-		return nil, err
+		return nil, storerr.Create(err)
 	}
 
 	// Читаем заново: id пропущенных строк вставка не возвращает.

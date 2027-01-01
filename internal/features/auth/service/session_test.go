@@ -37,3 +37,13 @@ func TestChangePassword_Limit(t *testing.T) {
 	require.ErrorIs(t, change("password123", "new-password"), apperr.ErrTooManyAttempts)
 	require.ErrorIs(t, login(s, testIP, "anya@b.com", "password123"), apperr.ErrTooManyAttempts)
 }
+
+func TestDeleteAccount_WrongPassword(t *testing.T) {
+	s := newAnya(t)
+	for range 5 {
+		require.ErrorIs(t, s.DeleteAccount(ctx, testIP, 1, "wrong"), apperr.ErrWrongPassword)
+	}
+
+	require.ErrorIs(t, s.DeleteAccount(ctx, testIP, 1, "password123"), apperr.ErrTooManyAttempts)
+	require.Zero(t, s.repo.(*fakeUserRepo).deletes)
+}

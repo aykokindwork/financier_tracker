@@ -49,6 +49,7 @@ func TestAggregator_EventTypes(t *testing.T) {
 		"unknown type":     {"transaction.exploded", payload, nil, apperr.ErrEventUnknownType},
 		"no type":          {"", payload, nil, apperr.ErrEventUnknownType},
 		"bad payload":      {"transaction.created", "{", nil, apperr.ErrEventInvalid},
+		"no user":          {"transaction.created", "{}", nil, apperr.ErrEventInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := &fakeAggregateRepo{}

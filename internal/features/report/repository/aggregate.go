@@ -17,8 +17,15 @@ func NewAggregateRepository(db *gorm.DB) *AggregateRepository {
 
 // Apply применяет поправки события ровно один раз: номер события и суммы пишутся в одной транзакции.
 // Порядок событий не важен: вычесть можно и раньше, чем придёт создание.
+// Аккаунт удалён: событие опоздало, считать нечего. Это не ошибка, в DLQ ему не нужно.
 func (r *AggregateRepository) Apply(ctx context.Context, eventID int64, deltas []model.TotalDelta) error {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Блокировка не даёт удалить аккаунт посередине: иначе суммы записались бы уже после его удаления.
+		user := tx.Exec("SELECT 1 FROM users WHERE id = ? FOR KEY SHARE", deltas[0].UserID)
+		if user.Error != nil || user.RowsAffected == 0 {
+			return user.Error
+		}
+
 		res := tx.Exec("INSERT INTO processed_events (event_id) VALUES (?) ON CONFLICT DO NOTHING", eventID)
 		if res.Error != nil || res.RowsAffected == 0 {
 			return res.Error

@@ -66,12 +66,29 @@ func (s *AuthService) Logout(ctx context.Context, sessionID string) error {
 }
 
 // ChangePassword оставляет открытой только текущую сессию.
-// Старый пароль угадывать нельзя: попытки общие со входом.
 func (s *AuthService) ChangePassword(
 	ctx context.Context,
 	ip string,
 	userID int64,
 	sessionID, current, next string,
+) error {
+	return s.withPassword(ctx, ip, userID, current, func(u model.User) error {
+		hash, err := hashPassword(next)
+		if err != nil {
+			return err
+		}
+
+		return s.repo.ChangePassword(ctx, u, hash, sessionID)
+	})
+}
+
+// withPassword выполняет действие, если пароль верный. Угадывать его нельзя: попытки общие со входом.
+func (s *AuthService) withPassword(
+	ctx context.Context,
+	ip string,
+	userID int64,
+	password string,
+	action func(u model.User) error,
 ) error {
 	u, err := s.repo.GetByID(ctx, userID)
 	if err != nil {
@@ -82,24 +99,17 @@ func (s *AuthService) ChangePassword(
 		return err
 	}
 
-	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(current)) != nil {
+	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
 		return apperr.ErrWrongPassword
 	}
 
-	hash, err := hashPassword(next)
-	if err == nil {
-		err = s.repo.ChangePassword(ctx, u, hash, sessionID)
-	}
-
-	if errors.Is(err, apperr.ErrWrongPassword) {
-		return err
-	}
-
-	if err != nil {
+	err = action(u)
+	switch {
+	case err == nil:
+		s.limit.success(ip, u.Email)
+	case !errors.Is(err, apperr.ErrWrongPassword): // пароль был верным, попытка не считается
 		s.limit.giveBack(ip, u.Email)
-		return err
 	}
 
-	s.limit.success(ip, u.Email)
-	return nil
+	return err
 }

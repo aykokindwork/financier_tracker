@@ -17,6 +17,8 @@ type fakeUserRepo struct {
 
 	sessions map[string]int64 // номер сессии -> пользователь
 	err      error            // ответ проверки сессии
+
+	deletes int // сколько раз вызвали DeleteUser
 }
 
 func newFakeUserRepo() *fakeUserRepo {
@@ -80,5 +82,11 @@ func (f *fakeUserRepo) ChangePassword(_ context.Context, u model.User, newHash, 
 		}
 	}
 
+	return nil
+}
+
+func (f *fakeUserRepo) DeleteUser(_ context.Context, u model.User) error {
+	f.deletes++
+	delete(f.users, u.Email)
 	return nil
 }

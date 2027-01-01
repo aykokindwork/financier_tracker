@@ -42,6 +42,12 @@ type ChangePasswordRequest struct {
 
 func (r *ChangePasswordRequest) Validate() error { return nil }
 
+type DeleteAccountRequest struct {
+	Password string `json:"password" binding:"required"`
+}
+
+func (r *DeleteAccountRequest) Validate() error { return nil }
+
 type UserResponse struct {
 	ID        int64     `json:"id"`
 	Email     string    `json:"email"`
