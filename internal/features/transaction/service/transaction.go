@@ -24,6 +24,10 @@ type TransactionRepo interface {
 	Delete(ctx context.Context, userID, id int64) error
 	Export(ctx context.Context, userID int64, p model.Period, write func(model.ExportRow) error) error
 	HasOtherCurrency(ctx context.Context, userID int64, currency string) (bool, error)
+	EachCandidate(ctx context.Context, userID int64, visit func(model.Candidate)) error
+	IgnoredPairs(ctx context.Context, userID int64) ([]model.PairIDs, error)
+	WithSource(ctx context.Context, userID int64, ids []int64) (map[int64]model.SourcedTransaction, error)
+	IgnorePair(ctx context.Context, userID int64, p model.PairIDs) error
 }
 
 type AccountReader interface {

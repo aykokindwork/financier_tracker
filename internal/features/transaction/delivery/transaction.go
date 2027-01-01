@@ -19,6 +19,8 @@ type TransactionService interface {
 	Update(ctx context.Context, userID, id int64, p model.TransactionPatch, remember bool) (model.Transaction, error)
 	Delete(ctx context.Context, userID, id int64) error
 	Export(ctx context.Context, userID int64, q model.ExportQuery) (write func(io.Writer) error, err error)
+	Duplicates(ctx context.Context, userID int64, limit int) (pairs []model.Duplicate, more bool, err error)
+	IgnoreDuplicate(ctx context.Context, userID, a, b int64) error
 }
 
 type TransactionHandler struct {
@@ -198,6 +200,8 @@ func Register(r gin.IRoutes, svc TransactionService, files FileStore) {
 	r.POST("/transfers", h.CreateTransfer)
 	r.GET("/transactions", h.List)
 	r.GET("/transactions/export", h.Export)
+	r.GET("/transactions/duplicates", h.Duplicates)
+	r.POST("/transactions/duplicates/ignore", h.IgnoreDuplicate)
 	r.GET("/transactions/:id", h.Get)
 	r.PATCH("/transactions/:id", h.Update)
 	r.DELETE("/transactions/:id", h.Delete)

@@ -93,6 +93,10 @@ func (e *env) useEverything(t *testing.T, u user) {
 	id := ok(e.call(t, "POST", "/transactions", u.token, idem("all-1"), txBody(u, 300)))
 	ok(e.call(t, "PATCH", fmt.Sprintf("/transactions/%d", id), u.token, nil, map[string]any{"category_id": cafe, "remember": true}))
 	e.removeOK(t, u.token, ok(e.call(t, "POST", "/transactions", u.token, idem("all-2"), txBody(u, 200))))
+	e.importOK(t, u.token, "all-csv", csvHeader+"2026-12-20,Card,Food,3,milk\n")
+	pairs := e.duplicates(t, u.token, "").Pairs
+	require.Len(t, pairs, 1)
+	ok(e.ignore(t, u.token, pairs[0].First.ID, pairs[0].Second.ID))
 	ok(e.call(t, "POST", "/transfers", u.token, idem("all-3"),
 		map[string]any{"from_account_id": u.accountID, "to_account_id": second, "amount": 50}))
 }

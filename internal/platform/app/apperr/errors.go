@@ -46,6 +46,9 @@ var (
 	ErrNothingToRemember    = New(KindInvalid, "nothing_to_remember", "transaction has no description, remember is not possible")
 )
 
+// Дубли
+var ErrNotDuplicates = New(KindInvalid, "not_duplicates", "these transactions do not look like duplicates")
+
 // Экспорт
 var (
 	ErrExportInProgress = New(KindTooManyRequests, "export_in_progress", "your previous exports are still downloading, try again later")
