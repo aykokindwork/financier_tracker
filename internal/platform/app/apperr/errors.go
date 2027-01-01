@@ -18,6 +18,9 @@ var (
 var (
 	ErrInvalidName = New(KindInvalid, "invalid_name", "name must not be blank")
 	ErrOpeningDate = New(KindInvalid, "invalid_opening_date", "date must be a finished day, yesterday (UTC) or earlier")
+
+	ErrAccountInUse  = New(KindConflict, "account_in_use", "account has transactions, delete them first")
+	ErrCategoryInUse = New(KindConflict, "category_in_use", "category has transactions, delete them or move them to another category first")
 )
 
 // Transactions

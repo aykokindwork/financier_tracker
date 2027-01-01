@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/aykokindwork/financier_tracker/internal/features/category/model"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/storage/storerr"
 )
 
@@ -54,8 +55,9 @@ func (r *CategoryRepository) Ensure(
 	}
 
 	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "user_id"}, {Name: "name"}},
-		DoNothing: true,
+		Columns:     []clause.Column{{Name: "user_id"}, {Name: "name"}},
+		TargetWhere: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "deleted_at IS NULL"}}},
+		DoNothing:   true,
 	}).Create(&rows).Error
 	if err != nil {
 		return nil, err
@@ -74,4 +76,43 @@ func (r *CategoryRepository) Ensure(
 	}
 
 	return out, nil
+}
+
+func (r *CategoryRepository) Rename(ctx context.Context, userID, id int64, name string) error {
+	res := r.db.WithContext(ctx).Model(&model.Category{}).Where("id = ? AND user_id = ?", id, userID).Update("name", name)
+	if res.Error == nil && res.RowsAffected == 0 {
+		return apperr.ErrNotFound
+	}
+
+	return storerr.Create(res.Error)
+}
+
+// Delete помечает категорию удалённой и стирает её правила. Если есть операции, ничего не меняет.
+// FOR UPDATE ждёт тех, кто прямо сейчас пишет операцию, и не пускает новых: см. holdRefs.
+func (r *CategoryRepository) Delete(ctx context.Context, userID, id int64) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var c model.Category
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = ?", id, userID).First(&c).Error
+		if err != nil {
+			return storerr.Find(err)
+		}
+
+		var used bool
+		err = tx.Raw(`SELECT EXISTS (SELECT 1 FROM transactions
+			WHERE category_id = ? AND deleted_at IS NULL)`, id).Scan(&used).Error
+		if err != nil {
+			return err
+		}
+
+		if used {
+			return apperr.ErrCategoryInUse
+		}
+
+		if err := tx.Exec("DELETE FROM category_rules WHERE category_id = ?", id).Error; err != nil {
+			return err
+		}
+
+		return tx.Delete(&c).Error
+	})
 }

@@ -10,6 +10,9 @@ import (
 
 type CategoryRepo interface {
 	Create(ctx context.Context, c *model.Category) error
+	Rename(ctx context.Context, userID, id int64, name string) error
+	Delete(ctx context.Context, userID, id int64) error
+	GetByID(ctx context.Context, userID, id int64) (model.Category, error)
 	ListByUserID(ctx context.Context, userID int64) ([]model.Category, error)
 }
 
@@ -43,4 +46,16 @@ func (s *CategoryService) Create(
 
 func (s *CategoryService) List(ctx context.Context, userID int64) ([]model.Category, error) {
 	return s.repo.ListByUserID(ctx, userID)
+}
+
+func (s *CategoryService) Rename(ctx context.Context, userID, id int64, name string) (model.Category, error) {
+	if err := s.repo.Rename(ctx, userID, id, name); err != nil {
+		return model.Category{}, err
+	}
+
+	return s.repo.GetByID(ctx, userID, id)
+}
+
+func (s *CategoryService) Delete(ctx context.Context, userID, id int64) error {
+	return s.repo.Delete(ctx, userID, id)
 }

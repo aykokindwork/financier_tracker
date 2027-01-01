@@ -3,6 +3,8 @@ package model
 import (
 	"strings"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 const (
@@ -22,6 +24,7 @@ type Category struct {
 	Name      string
 	Kind      string
 	CreatedAt time.Time
+	DeletedAt gorm.DeletedAt // с этим типом GORM сам прячет удалённые категории
 }
 
 // MerchantKey это название для правила: регистр и лишние пробелы не влияют.

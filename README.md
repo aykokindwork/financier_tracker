@@ -22,6 +22,7 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 | GET/POST | /accounts, GET /accounts/:id | счета с балансом |
 | PUT | /accounts/:id/opening | точка отсчёта баланса: `{"amount": 10000000, "date": "2026-11-30"}` |
 | GET/POST | /categories | категории (income/expense) |
+| PATCH/DELETE | /accounts/:id, /categories/:id | переименовать `{"name": "..."}`; удалить можно только без операций, иначе 409 |
 | POST | /transactions | создание, обязателен заголовок Idempotency-Key |
 | GET | /transactions, /transactions/:id | список (фильтры, limit/offset) и одна транзакция |
 | PATCH | /transactions/:id | изменить `amount`, `occurred_at`, `description`, `category_id`: меняются только присланные поля |
@@ -42,6 +43,7 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
   Каждый новый отчёт должен сам отсекать `transfer_account_id IS NOT NULL`. Балансы считаются по `VIEW account_movements`.
 - **Удаление мягкое** (`deleted_at`): повторная загрузка той же выписки не вернёт удалённую операцию и не затрёт исправленную.
   Каждый новый SQL-запрос к `transactions` должен сам отсекать `deleted_at IS NOT NULL`, GORM делает это только для модели.
+  Счета и категории удаляются так же, запросы к `accounts` и `categories` тоже должны отсекать удалённые.
 
 ## Импорт CSV
 `POST /transactions/import`, multipart-поле `file`, заголовки `Authorization` и `Idempotency-Key`.

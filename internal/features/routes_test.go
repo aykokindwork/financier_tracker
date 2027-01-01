@@ -276,3 +276,9 @@ func TestImport_FileTooLarge(t *testing.T) {
 	require.Equal(t, "file_too_large", errCode(t, rec))
 	require.False(t, svc.called)
 }
+
+func (*fakeAccounts) Rename(context.Context, int64, int64, string) (accountmodel.AccountBalance, error) {
+	return accountmodel.AccountBalance{}, nil
+}
+
+func (*fakeAccounts) Delete(context.Context, int64, int64) error { return nil }

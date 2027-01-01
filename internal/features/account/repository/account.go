@@ -32,7 +32,7 @@ LEFT JOIN LATERAL (
     WHERE account_id = a.id AND occurred_at < ?
       AND occurred_at >= COALESCE((a.opening_date + 1)::timestamp AT TIME ZONE 'UTC', '-infinity')
 ) t ON true
-WHERE a.user_id = ?`
+WHERE a.user_id = ? AND a.deleted_at IS NULL`
 
 func (r *AccountRepository) ListBalances(
 	ctx context.Context, userID int64, until time.Time,
@@ -98,4 +98,39 @@ func (r *AccountRepository) GetByID(ctx context.Context, userID, id int64) (mode
 	var a model.Account
 	err := r.db.WithContext(ctx).Where("id = ? AND user_id = ?", id, userID).First(&a).Error
 	return a, storerr.Find(err)
+}
+
+func (r *AccountRepository) Rename(ctx context.Context, userID, id int64, name string) error {
+	res := r.db.WithContext(ctx).Model(&model.Account{}).Where("id = ? AND user_id = ?", id, userID).Update("name", name)
+	if res.Error == nil && res.RowsAffected == 0 {
+		return apperr.ErrNotFound
+	}
+
+	return storerr.Create(res.Error)
+}
+
+// Delete помечает счёт удалённым. Если есть операции, ничего не меняет.
+// FOR UPDATE ждёт тех, кто прямо сейчас пишет операцию, и не пускает новых: см. holdRefs.
+func (r *AccountRepository) Delete(ctx context.Context, userID, id int64) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var a model.Account
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND user_id = ?", id, userID).First(&a).Error
+		if err != nil {
+			return storerr.Find(err)
+		}
+
+		var used bool
+		err = tx.Raw(`SELECT EXISTS (SELECT 1 FROM transactions
+			WHERE (account_id = ? OR transfer_account_id = ?) AND deleted_at IS NULL)`, id, id).Scan(&used).Error
+		if err != nil {
+			return err
+		}
+
+		if used {
+			return apperr.ErrAccountInUse
+		}
+
+		return tx.Delete(&a).Error
+	})
 }

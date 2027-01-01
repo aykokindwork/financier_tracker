@@ -8,6 +8,20 @@ import (
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
+// RenameAccountRequest: валюту сменить нельзя, 500 тенге стали бы 500 долларами.
+type RenameAccountRequest struct {
+	Name string `json:"name" binding:"required,max=100"`
+}
+
+func (r *RenameAccountRequest) Validate() error {
+	r.Name = strings.TrimSpace(r.Name)
+	if r.Name == "" {
+		return apperr.ErrInvalidName
+	}
+
+	return nil
+}
+
 type CreateAccountRequest struct {
 	Name     string `json:"name"     binding:"required,max=100"`
 	Currency string `json:"currency" binding:"required,len=3,alpha"`
