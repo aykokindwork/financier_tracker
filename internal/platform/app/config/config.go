@@ -37,7 +37,7 @@ func Load() (Config, error) {
 		HTTPAddr:  getenv("HTTP_ADDR", ":8080"),
 		DBDSN:     os.Getenv("DB_DSN"),
 		JWTSecret: os.Getenv("JWT_SECRET"),
-		TokenTTL:  time.Hour,
+		TokenTTL:  15 * time.Minute,
 	}
 	if cfg.DBDSN == "" {
 		return Config{}, fmt.Errorf("DB_DSN is required")

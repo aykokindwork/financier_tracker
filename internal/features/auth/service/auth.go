@@ -16,7 +16,8 @@ type UserRepo interface {
 	Create(ctx context.Context, u *model.User) error
 	GetByEmail(ctx context.Context, email string) (model.User, error)
 	GetByID(ctx context.Context, id int64) (model.User, error)
-	CreateSession(ctx context.Context, u model.User, expiresAt time.Time) (string, error)
+	CreateSession(ctx context.Context, u model.User, refreshHash []byte, expiresAt time.Time) (string, error)
+	RotateRefresh(ctx context.Context, r model.Rotation) (userID int64, err error)
 	SessionExists(ctx context.Context, userID int64, id string) (bool, error)
 	DeleteSession(ctx context.Context, id string) error
 	ChangePassword(ctx context.Context, u model.User, newHash, keepID string) error
@@ -29,8 +30,8 @@ type UserRepo interface {
 type AuthService struct {
 	repo   UserRepo
 	secret []byte
-	ttl    time.Duration
-	limit  attemptLimit // пароль
+	ttl    time.Duration // срок access-токена
+	limit  attemptLimit  // пароль
 
 	resetLimit attemptLimit // письма
 }
@@ -77,31 +78,31 @@ func (s *AuthService) Register(ctx context.Context, email, password string) (mod
 	return u, nil
 }
 
-// Login проверяет пароль и выдаёт токен. Когда попытки кончились, отказывает и при верном пароле.
-func (s *AuthService) Login(ctx context.Context, ip, email, password string) (string, error) {
+// Login проверяет пароль и выдаёт токены. Когда попытки кончились, отказывает и при верном пароле.
+func (s *AuthService) Login(ctx context.Context, ip, email, password string) (model.Tokens, error) {
 	email = normalizeEmail(email)
 	if err := s.limit.take(ip, email); err != nil {
-		return "", err
+		return model.Tokens{}, err
 	}
 
-	token, err := s.login(ctx, email, password)
+	tokens, err := s.login(ctx, email, password)
 	if errors.Is(err, apperr.ErrInvalidCredentials) {
-		return "", err
+		return model.Tokens{}, err
 	}
 
 	if err != nil {
 		s.limit.giveBack(ip, email)
-		return "", err
+		return model.Tokens{}, err
 	}
 
 	s.limit.success(ip, email)
-	return token, nil
+	return tokens, nil
 }
 
-func (s *AuthService) login(ctx context.Context, email, password string) (string, error) {
+func (s *AuthService) login(ctx context.Context, email, password string) (model.Tokens, error) {
 	u, err := s.checkPassword(ctx, email, password)
 	if err != nil {
-		return "", err
+		return model.Tokens{}, err
 	}
 
 	return s.openSession(ctx, u)

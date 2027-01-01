@@ -57,12 +57,16 @@ func (f fakeAuth) Register(_ context.Context, email, _ string) (authmodel.User, 
 	}, nil
 }
 
-func (f fakeAuth) Login(context.Context, string, string, string) (string, error) {
+func (f fakeAuth) Login(context.Context, string, string, string) (authmodel.Tokens, error) {
 	if f.loginErr != nil {
-		return "", f.loginErr
+		return authmodel.Tokens{}, f.loginErr
 	}
 
-	return "good", nil
+	return authmodel.Tokens{Access: "good"}, nil
+}
+
+func (fakeAuth) Refresh(context.Context, string) (authmodel.Tokens, error) {
+	return authmodel.Tokens{}, nil
 }
 
 func (fakeAuth) Authenticate(_ context.Context, token string) (int64, string, error) {

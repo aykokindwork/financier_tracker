@@ -11,11 +11,11 @@ import (
 // База лежит: это не повод выкидывать человека из аккаунта.
 func TestAuthenticate_StorageErrorIsNotUnauthorized(t *testing.T) {
 	s := newAnya(t)
-	token, err := s.Login(ctx, testIP, "anya@b.com", "password123")
+	tokens, err := s.Login(ctx, testIP, "anya@b.com", "password123")
 	require.NoError(t, err)
 
 	s.repo.(*fakeUserRepo).err = apperr.ErrStorageUnavailable
-	_, _, err = s.Authenticate(ctx, token)
+	_, _, err = s.Authenticate(ctx, tokens.Access)
 	require.ErrorIs(t, err, apperr.ErrStorageUnavailable)
 }
 

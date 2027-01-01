@@ -67,6 +67,12 @@ type errResp struct {
 
 func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 	t.Helper()
+	return newEnvTTL(t, time.Hour, mw...)
+}
+
+// newEnvTTL: accessTTL это срок access-токена.
+func newEnvTTL(t *testing.T, accessTTL time.Duration, mw ...gin.HandlerFunc) *env {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	gdb, sqlDB := testutil.OpenTestDB(t)
 
@@ -78,7 +84,7 @@ func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 	engine := httpx.NewEngine(mw...)
 	features.Register(engine, features.Handler{
 		DB:             sqlDB,
-		Auth:           authservice.NewAuthService(authrepository.NewUserRepository(gdb), "integration-test-secret", time.Hour),
+		Auth:           authservice.NewAuthService(authrepository.NewUserRepository(gdb), "integration-test-secret", accessTTL),
 		Accounts:       accountservice.NewAccountService(accountRepo),
 		Categories:     categoryservice.NewCategoryService(categoryRepo),
 		Budgets:        budgetservice.NewBudgetService(budgetrepository.NewBudgetRepository(gdb), categoryRepo),

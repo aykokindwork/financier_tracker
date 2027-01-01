@@ -80,10 +80,10 @@ func TestToken_RoundTrip(t *testing.T) {
 	u, err := s.Register(ctx, "a@b.com", "password123")
 	require.NoError(t, err)
 
-	token, err := s.Login(ctx, testIP, " A@b.com", "password123") // email нормализуется и при входе
+	tokens, err := s.Login(ctx, testIP, " A@b.com", "password123") // email нормализуется и при входе
 	require.NoError(t, err)
 
-	id, session, err := s.Authenticate(ctx, token)
+	id, session, err := s.Authenticate(ctx, tokens.Access)
 	require.NoError(t, err)
 	require.Equal(t, u.ID, id)
 	require.NotEmpty(t, session)
@@ -120,11 +120,11 @@ func TestAuthenticate_RejectsBadTokens(t *testing.T) {
 	}{
 		"garbage":          {s, "garbage"},
 		"empty":            {s, ""},
-		"wrong secret":     {other, good},
-		"expired":          {s, expiredToken},
+		"wrong secret":     {other, good.Access},
+		"expired":          {s, expiredToken.Access},
 		"alg none":         {s, noneToken},
 		"no session":       {s, noSession},
-		"tampered payload": {s, good[:len(good)-3] + "xyz"},
+		"tampered payload": {s, good.Access[:len(good.Access)-3] + "xyz"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

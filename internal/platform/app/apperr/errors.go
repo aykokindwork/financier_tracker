@@ -8,7 +8,9 @@ var (
 
 // Auth
 var (
-	ErrUnauthorized       = New(KindUnauthorized, "unauthorized", "unauthorized")
+	ErrUnauthorized = New(KindUnauthorized, "unauthorized", "unauthorized")
+	// Сессия уже закрыта, нужно войти заново.
+	ErrRefreshReused      = New(KindUnauthorized, "refresh_token_reused", "refresh token was already used, log in again")
 	ErrInvalidCredentials = New(KindUnauthorized, "invalid_credentials", "invalid credentials")
 	// 403, а не 401: сессия жива, выходить из аккаунта не нужно.
 	ErrWrongPassword   = New(KindForbidden, "wrong_password", "current password is wrong")

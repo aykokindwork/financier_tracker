@@ -13,22 +13,27 @@ import (
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
-// openSession записывает вход в базу и выдаёт токен с номером сессии.
-func (s *AuthService) openSession(ctx context.Context, u model.User) (string, error) {
+// openSession записывает вход в базу и выдаёт токены с номером сессии.
+func (s *AuthService) openSession(ctx context.Context, u model.User) (model.Tokens, error) {
 	now := time.Now()
-	expiresAt := now.Add(s.ttl)
-	id, err := s.repo.CreateSession(ctx, u, expiresAt)
+	secret := newRefreshSecret()
+	id, err := s.repo.CreateSession(ctx, u, hashRefreshSecret(secret), now.Add(sessionTTL))
 	if err != nil {
-		return "", err
+		return model.Tokens{}, err
 	}
 
+	return s.tokens(u.ID, id, secret, now)
+}
+
+func (s *AuthService) tokens(userID int64, sessionID, refreshSecret string, now time.Time) (model.Tokens, error) {
 	claims := jwt.RegisteredClaims{
-		ID:        id,
-		Subject:   strconv.FormatInt(u.ID, 10),
+		ID:        sessionID,
+		Subject:   strconv.FormatInt(userID, 10),
 		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(expiresAt),
+		ExpiresAt: jwt.NewNumericDate(now.Add(s.ttl)),
 	}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
+	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
+	return model.Tokens{Access: access, Refresh: sessionID + "." + refreshSecret}, err
 }
 
 // Authenticate проверяет подпись и срок токена, потом что сессию не закрыли.
