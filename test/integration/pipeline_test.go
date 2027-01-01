@@ -92,7 +92,7 @@ func TestPipelineDB_KafkaToTotals(t *testing.T) {
 		return producer.Publish(ctx, []kafkax.Message{
 			{Value: []byte("{broken"), Headers: map[string]string{"event_id": "900000001", "event_type": "transaction.created"}},
 			{Value: []byte("{}"), Headers: map[string]string{"event_id": "900000002", "event_type": "transaction.exploded"}},
-			{Value: []byte("{}"), Headers: map[string]string{"event_id": "900000003", "event_type": "transaction.created"}}, // нет счёта
+			{Value: []byte(`{"user_id":1}`), Headers: map[string]string{"event_id": "900000003", "event_type": "transaction.created"}}, // нет счёта
 		}) == nil
 	}, 10*time.Second, 100*time.Millisecond)
 

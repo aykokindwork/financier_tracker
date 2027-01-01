@@ -78,6 +78,8 @@ func (fakeAuth) Authenticate(_ context.Context, token string) (int64, string, er
 
 func (fakeAuth) Logout(context.Context, string) error { return nil }
 
+func (fakeAuth) DeleteAccount(context.Context, string, int64, string) error { return nil }
+
 func (fakeAuth) ChangePassword(context.Context, string, int64, string, string, string) error {
 	return nil
 }

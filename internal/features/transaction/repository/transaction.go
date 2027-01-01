@@ -37,6 +37,10 @@ func (r *TransactionRepository) CreateIdempotent(
 ) (model.Transaction, bool, error) {
 	var created bool
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := holdUser(tx, t.UserID); err != nil {
+			return err
+		}
+
 		if err := holdRefs(tx, *t); err != nil {
 			return err
 		}
@@ -142,6 +146,10 @@ func (r *TransactionRepository) CreateBatch(
 	args = append(args, tracing.Inject(ctx))
 	var keys []string
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := holdUser(tx, txs[0].UserID); err != nil { // пачка всегда одного пользователя
+			return err
+		}
+
 		if err := holdRefs(tx, txs...); err != nil {
 			return err
 		}
@@ -204,6 +212,10 @@ func (r *TransactionRepository) Update(
 ) (model.Transaction, error) {
 	var t model.Transaction
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := holdUser(tx, userID); err != nil {
+			return err
+		}
+
 		if err := lock(tx, userID, id, &t); err != nil {
 			return err
 		}
@@ -267,6 +279,17 @@ func lock(tx *gorm.DB, userID, id int64, t *model.Transaction) error {
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("id = ? AND user_id = ?", id, userID).First(t).Error
 	return storerr.Find(err)
+}
+
+// holdUser до конца транзакции не даёт удалить аккаунт. Вызывать первым: в том же порядке блокирует удаление.
+// Ключ на users взял бы ту же блокировку сам, но позже, когда счета уже заняты.
+func holdUser(tx *gorm.DB, userID int64) error {
+	res := tx.Exec("SELECT 1 FROM users WHERE id = ? FOR KEY SHARE", userID)
+	if res.Error == nil && res.RowsAffected == 0 {
+		return apperr.ErrUnauthorized // аккаунт удалили, пока шёл запрос
+	}
+
+	return res.Error
 }
 
 // holdRefs проверяет, что счета и категории операций не удалены, и до конца транзакции не даёт их удалить.

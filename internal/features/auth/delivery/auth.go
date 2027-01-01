@@ -16,6 +16,7 @@ type AuthService interface {
 	Authenticate(ctx context.Context, token string) (userID int64, sessionID string, err error)
 	Logout(ctx context.Context, sessionID string) error
 	ChangePassword(ctx context.Context, ip string, userID int64, sessionID, current, next string) error
+	DeleteAccount(ctx context.Context, ip string, userID int64, password string) error
 }
 
 type AuthHandler struct{ svc AuthService }
@@ -79,6 +80,20 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func (h *AuthHandler) DeleteAccount(c *gin.Context) {
+	var req schema.DeleteAccountRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	if err := h.svc.DeleteAccount(c.Request.Context(), c.ClientIP(), httpx.UserID(c), req.Password); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
 // Register подключает маршруты, доступные без токена.
 func Register(r gin.IRoutes, svc AuthService) {
 	h := &AuthHandler{svc: svc}
@@ -91,4 +106,5 @@ func RegisterPrivate(r gin.IRoutes, svc AuthService) {
 	h := &AuthHandler{svc: svc}
 	r.POST("/auth/logout", h.Logout)
 	r.POST("/auth/password", h.ChangePassword)
+	r.POST("/auth/delete-account", h.DeleteAccount) // не DELETE: ему нужно тело, а часть прокси его отбрасывает
 }

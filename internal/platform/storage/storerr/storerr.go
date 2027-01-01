@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -80,6 +81,11 @@ func Create(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return apperr.ErrAlreadyExists
+	}
+
+	// Аккаунт удалили, пока шёл запрос.
+	if pgErr != nil && pgErr.Code == "23503" && strings.HasSuffix(pgErr.ConstraintName, "_user_id_fkey") {
+		return apperr.ErrUnauthorized
 	}
 
 	return err

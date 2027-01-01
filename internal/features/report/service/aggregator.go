@@ -38,6 +38,10 @@ func (a *Aggregator) Handle(ctx context.Context, m kafkax.Message) error {
 		return fmt.Errorf("event %d: %w", id, err)
 	}
 
+	if deltas[0].UserID <= 0 { // операция одна, поэтому и владелец у поправок один
+		return fmt.Errorf("event %d: %w: user_id", id, apperr.ErrEventInvalid)
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
 	return a.repo.Apply(ctx, id, deltas)
