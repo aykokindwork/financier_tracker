@@ -26,6 +26,7 @@ func convert(rows []model.DayTotal, currency string, rates dayRates) (model.Conv
 		currency, reason string
 	}
 	sums := map[int64]*sum{}
+	parts := currencyParts{}
 	lost := map[lostKey]*model.Unconverted{}
 	for _, r := range rows {
 		value, reason := toCurrency(r, currency, rates)
@@ -40,6 +41,7 @@ func convert(rows []model.DayTotal, currency string, rates dayRates) (model.Conv
 			continue
 		}
 
+		parts.add(r, value)
 		s := sums[r.CategoryID]
 		if s == nil {
 			s = &sum{CategoryTotal: head(r, currency), exact: new(big.Rat)}
@@ -72,6 +74,11 @@ func convert(rows []model.DayTotal, currency string, rates dayRates) (model.Conv
 	}
 
 	out.Income, out.Expense = income.Int64(), expense.Int64()
+	var err error
+	if out.ByCurrency, err = parts.totals(); err != nil {
+		return model.Converted{}, err
+	}
+
 	for _, l := range lost {
 		out.Unconverted = append(out.Unconverted, *l)
 	}
@@ -80,6 +87,54 @@ func convert(rows []model.DayTotal, currency string, rates dayRates) (model.Conv
 	slices.SortFunc(out.Unconverted, func(a, b model.Unconverted) int {
 		return cmp.Or(cmp.Compare(a.Currency, b.Currency), compareTotals(a.CategoryTotal, b.CategoryTotal), cmp.Compare(a.Reason, b.Reason))
 	})
+	return out, nil
+}
+
+// currencyParts копит суммы по исходной валюте и виду операции.
+type currencyParts map[partKey]*part
+
+type partKey struct{ currency, kind string }
+
+type part struct{ original, converted *big.Rat }
+
+func (p currencyParts) add(r model.DayTotal, converted *big.Rat) {
+	k := partKey{r.Currency, r.Kind}
+	if p[k] == nil {
+		p[k] = &part{new(big.Rat), new(big.Rat)}
+	}
+
+	p[k].original.Add(p[k].original, new(big.Rat).SetInt64(r.Total))
+	p[k].converted.Add(p[k].converted, converted)
+}
+
+// totals округляет каждую валюту отдельно, поэтому с общим итогом они могут разойтись на несколько тиынов.
+func (p currencyParts) totals() ([]model.CurrencyTotal, error) {
+	byCode := map[string]*model.CurrencyTotal{}
+	for k, v := range p {
+		original, converted := round(v.original), round(v.converted)
+		if !original.IsInt64() || !converted.IsInt64() {
+			return nil, apperr.ErrReportTooLarge
+		}
+
+		t := byCode[k.currency]
+		if t == nil {
+			t = &model.CurrencyTotal{Currency: k.currency}
+			byCode[k.currency] = t
+		}
+
+		if k.kind == "income" {
+			t.Income, t.ConvertedIncome = original.Int64(), converted.Int64()
+		} else {
+			t.Expense, t.ConvertedExpense = original.Int64(), converted.Int64()
+		}
+	}
+
+	out := make([]model.CurrencyTotal, 0, len(byCode))
+	for _, t := range byCode {
+		out = append(out, *t)
+	}
+
+	slices.SortFunc(out, func(a, b model.CurrencyTotal) int { return cmp.Compare(a.Currency, b.Currency) })
 	return out, nil
 }
 
@@ -102,7 +157,21 @@ func toCurrency(r model.DayTotal, currency string, rates dayRates) (value *big.R
 	}
 
 	value.Mul(value, from) // в тенге
-	return value.Quo(value, to), ""
+	return shorten(value.Quo(value, to)), ""
+}
+
+// precision: 12 знаков после запятой.
+var precision = new(big.Int).Exp(big.NewInt(10), big.NewInt(12), nil)
+
+// shorten укорачивает дробь после деления на курс. Без этого знаменатель суммы растёт с каждым днём,
+// и отчёт за год считался бы секунды. На итог это не влияет: он округляется до целых тиынов.
+func shorten(r *big.Rat) *big.Rat {
+	if r.IsInt() {
+		return r
+	}
+
+	n := round(new(big.Rat).Mul(r, new(big.Rat).SetInt(precision)))
+	return new(big.Rat).SetFrac(n, precision)
 }
 
 // round округляет до целого, половина вверх. Суммы операций всегда положительные.

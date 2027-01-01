@@ -1,6 +1,7 @@
 package model
 
 import (
+	"maps"
 	"math/big"
 	"regexp"
 	"time"
@@ -20,6 +21,23 @@ type RateTable struct {
 	Days     map[string]map[string]*big.Rat // день → код → сколько Base стоит одна единица
 	Complete bool                           // есть все дни, какие уже могут быть
 	Stale    bool                           // обновить не удалось, отдаём старую
+}
+
+// Merge собирает несколько таблиц в одну новую. Исходные не меняет: их читают и другие запросы.
+func Merge(tables []RateTable) RateTable {
+	out := RateTable{Days: map[string]map[string]*big.Rat{}, Complete: true}
+	for _, t := range tables {
+		if t.Base == "" { // таких старых курсов в сервисе нет
+			continue
+		}
+
+		out.Base = t.Base
+		out.Complete = out.Complete && t.Complete
+		out.Stale = out.Stale || t.Stale
+		maps.Copy(out.Days, t.Days)
+	}
+
+	return out
 }
 
 // Unit возвращает стоимость одной единицы валюты в Base. ok=false: в этот день валюты нет.

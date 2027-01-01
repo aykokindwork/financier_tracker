@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"math/rand/v2"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -158,8 +160,8 @@ func summary(t *testing.T, rows []model.DayTotal, month string, mode model.RateM
 	t.Helper()
 	m, err := time.Parse("2006-01", month)
 	require.NoError(t, err)
-	rates := fakeMonths{tables: tables, calls: make(chan string, 10)}
-	got, err := NewSummaryService(fakeDays(rows), rates).Summary(ctx, 1, model.SummaryQuery{Month: m, Currency: "KZT", Rate: mode})
+	rates := fakeMonths{tables: tables, calls: make(chan string, 20)}
+	got, err := NewSummaryService(fakeDays(rows), rates).Summary(ctx, 1, model.SummaryQuery{From: m, To: m.AddDate(1, 0, 0), Currency: "KZT", Rate: mode})
 	require.NoError(t, err)
 	return got, len(rates.calls)
 }
@@ -246,5 +248,108 @@ func TestSummary_NearestEarlierRate(t *testing.T) {
 		require.Equal(t, tt.want, got.Expense, tt.day)
 		require.Equal(t, tt.complete, got.Complete, tt.day)
 		require.Equal(t, tt.stale, got.Stale, tt.day)
+	}
+}
+
+// Каждая операция переводится по курсу своего дня, даже если месяцы разные.
+func TestSummary_SeveralMonths(t *testing.T) {
+	tables := map[string]ratemodel.RateTable{
+		"2020-11": table(map[string]map[string]string{"2020-11-30": {"USD": "400"}}),
+		"2020-12": table(map[string]map[string]string{"2020-11-30": {"USD": "400"}, "2020-12-15": {"USD": "500"}}),
+		"2021-02": table(map[string]map[string]string{"2021-02-10": {"USD": "600"}}),
+	}
+	rows := []model.DayTotal{
+		spent("2020-11-30", 1, "USD", 10), spent("2020-12-15", 1, "USD", 10), spent("2021-02-10", 1, "USD", 10),
+		spent("2021-01-20", 1, "KZT", 7), // в январе переводить нечего
+	}
+	got, calls := summary(t, rows, "2020-11", model.RateHistorical, tables)
+	require.True(t, got.Complete)
+	require.False(t, got.Stale)
+	require.EqualValues(t, 4000+5000+6000+7, got.Expense)
+	require.Equal(t, 4, calls) // ноябрь, декабрь, февраль и текущий. За январём не ходим
+	require.Equal(t, []model.CurrencyTotal{
+		{Currency: "KZT", Expense: 7, ConvertedExpense: 7},
+		{Currency: "USD", Expense: 30, ConvertedExpense: 15000},
+	}, got.ByCurrency)
+	require.Len(t, tables["2020-11"].Days, 1) // таблицы из общего кэша не тронуты
+
+	// Одного месяца нет: остальные посчитаны, пропавшее названо.
+	delete(tables, "2021-02")
+	got, _ = summary(t, rows, "2020-11", model.RateHistorical, tables)
+	require.False(t, got.Complete)
+	require.EqualValues(t, 9007, got.Expense)
+	require.EqualValues(t, 10, got.Unconverted[0].Total)
+	require.EqualValues(t, 20, got.ByCurrency[1].Expense) // только то, что вошло в итог
+}
+
+type hungMonths struct{}
+
+func (hungMonths) Month(ctx context.Context, _ time.Time) (ratemodel.RateTable, error) {
+	<-ctx.Done()
+	return ratemodel.RateTable{}, ctx.Err()
+}
+
+// Сервис курсов завис: год ждём столько же, сколько месяц, и отвечаем без курсов.
+func TestSummary_HungRates(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var rows []model.DayTotal
+		for m := range 12 {
+			rows = append(rows, spent(fmt.Sprintf("1999-%02d-01", m+1), 1, "USD", 1), spent(fmt.Sprintf("1999-%02d-01", m+1), 1, "KZT", 1))
+		}
+
+		start := time.Now()
+		got, err := NewSummaryService(fakeDays(rows), hungMonths{}).Summary(t.Context(), 1, model.SummaryQuery{Currency: "KZT", Rate: model.RateHistorical})
+		require.NoError(t, err)
+		require.Equal(t, ratesWait, time.Since(start))
+		require.False(t, got.Complete)
+		require.EqualValues(t, 12, got.Expense)
+
+		gone, cancel := context.WithCancel(t.Context())
+		cancel()
+		_, err = NewSummaryService(fakeDays(rows), hungMonths{}).Summary(gone, 1, model.SummaryQuery{Currency: "KZT", Rate: model.RateHistorical})
+		require.ErrorIs(t, err, context.Canceled)
+	})
+}
+
+// Год случайных сумм в доллары: короткие дроби дают тот же результат, что и точные.
+func TestConvert_ShortFractionsAreExactEnough(t *testing.T) {
+	for range 20 {
+		days := map[string]map[string]string{}
+		var rows []model.DayTotal
+		exact := new(big.Rat)
+		for i := range 366 {
+			day := time.Date(2020, 1, 1+i, 0, 0, 0, 0, time.UTC).Format(ratemodel.DayLayout)
+			usd, eur := fmt.Sprintf("%d.%02d", 300+rand.N(300), rand.N(100)), fmt.Sprintf("%d.%02d", 400+rand.N(300), rand.N(100))
+			days[day] = map[string]string{"USD": usd, "EUR": eur}
+			amount := 1 + rand.N(int64(100_000_000))
+			rows = append(rows, spent(day, 1, "EUR", amount))
+			exact.Add(exact, new(big.Rat).Quo(new(big.Rat).Mul(new(big.Rat).SetInt64(amount), rat(eur)), rat(usd)))
+		}
+
+		got, err := convert(rows, "USD", onDay(table(days)))
+		require.NoError(t, err)
+		require.Equal(t, round(exact).Int64(), got.Expense)
+	}
+}
+
+// Год, 40 категорий, 5 валют, отчёт в долларах: самые неудобные дроби.
+func BenchmarkConvert_Year(b *testing.B) {
+	days := map[string]map[string]string{}
+	var rows []model.DayTotal
+	for i := range 366 {
+		day := time.Date(2020, 1, 1+i, 0, 0, 0, 0, time.UTC).Format(ratemodel.DayLayout)
+		days[day] = map[string]string{"USD": fmt.Sprintf("%d.%02d", 400+i%97, i%89), "EUR": "480.05", "UZS": "0.0374", "RUB": "5.17", "GBP": "601.33"}
+		for c := range int64(40) {
+			for _, cur := range []string{"KZT", "EUR", "UZS", "RUB", "GBP"} {
+				rows = append(rows, spent(day, c, cur, 12345))
+			}
+		}
+	}
+
+	rates := onDay(table(days))
+	for b.Loop() {
+		if _, err := convert(rows, "USD", rates); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

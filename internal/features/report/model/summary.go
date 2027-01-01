@@ -30,12 +30,12 @@ func (m RateMode) Other() RateMode {
 }
 
 type SummaryQuery struct {
-	Month    time.Time
+	From, To time.Time // To не входит
 	Currency string
 	Rate     RateMode
 }
 
-// Summary это месяц в одной валюте.
+// Summary это период в одной валюте.
 type Summary struct {
 	Converted               // по выбранному курсу
 	Compare   SummaryTotals // итоги по второму курсу
@@ -53,7 +53,15 @@ type SummaryTotals struct {
 type Converted struct {
 	SummaryTotals
 	Items       []CategoryTotal // Currency везде целевая
+	ByCurrency  []CurrencyTotal // из чего сложился итог
 	Unconverted []Unconverted
+}
+
+// CurrencyTotal это всё, что удалось перевести из одной валюты. Непереведённое лежит в Unconverted.
+type CurrencyTotal struct {
+	Currency                          string
+	Income, Expense                   int64 // в Currency
+	ConvertedIncome, ConvertedExpense int64 // в валюте отчёта
 }
 
 type Unconverted struct {
