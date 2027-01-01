@@ -300,8 +300,7 @@ func (d *device) get(path string) error {
 			return fmt.Errorf("выкинуло из аккаунта: %d %s", r.status, r.body)
 		}
 
-		d.refreshes.Add(1)
-		if rand.IntN(3) == 0 { // сервер ответил, но связь оборвалась
+		if d.refreshes.Add(1)%3 == 0 { // сервер ответил, но связь оборвалась. По счёту, а не случайно: иначе может не выпасть ни разу
 			d.lost.Add(1)
 			continue
 		}
