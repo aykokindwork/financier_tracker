@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"math/big"
 	"strings"
 )
 
@@ -39,6 +40,16 @@ func Text(s string) string {
 	}
 
 	return s
+}
+
+// FormatNumber округляет до digits знаков, половина вверх.
+func FormatNumber(r *big.Rat, digits int) string {
+	return strings.Replace(r.FloatString(digits), ".", ",", 1)
+}
+
+// FormatRate: до 12 знаков без лишних нулей. Курс сума к доллару это 0,0000…, двух знаков мало.
+func FormatRate(r *big.Rat) string {
+	return strings.TrimRight(strings.TrimRight(FormatNumber(r, 12), "0"), ",")
 }
 
 // FormatAmount: 80050 это "800,50".

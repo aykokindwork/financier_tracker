@@ -30,6 +30,15 @@ func ParsePeriod(from, to string) (start, end *time.Time, err error) {
 	return start, &next, nil
 }
 
+// CheckYear: периоду с курсами нужен предел. За сто лет понадобилось бы больше тысячи месяцев курсов.
+func CheckYear(start, end time.Time) error {
+	if end.After(start.AddDate(1, 0, 0)) {
+		return apperr.ErrPeriodTooLong
+	}
+
+	return nil
+}
+
 func parseDay(s string) (*time.Time, error) {
 	if s == "" {
 		return nil, nil // дату не прислали, это не ошибка

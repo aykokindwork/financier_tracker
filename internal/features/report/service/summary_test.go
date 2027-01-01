@@ -15,6 +15,7 @@ import (
 
 	ratemodel "github.com/aykokindwork/financier_tracker/internal/features/rate/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/report/model"
+	"github.com/aykokindwork/financier_tracker/internal/integration/rates"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
@@ -160,10 +161,10 @@ func summary(t *testing.T, rows []model.DayTotal, month string, mode model.RateM
 	t.Helper()
 	m, err := time.Parse("2006-01", month)
 	require.NoError(t, err)
-	rates := fakeMonths{tables: tables, calls: make(chan string, 20)}
-	got, err := NewSummaryService(fakeDays(rows), rates).Summary(ctx, 1, model.SummaryQuery{From: m, To: m.AddDate(1, 0, 0), Currency: "KZT", Rate: mode})
+	months := fakeMonths{tables: tables, calls: make(chan string, 20)}
+	got, err := NewSummaryService(fakeDays(rows), rates.NewBooks(months)).Summary(ctx, 1, model.SummaryQuery{From: m, To: m.AddDate(1, 0, 0), Currency: "KZT", Rate: mode})
 	require.NoError(t, err)
-	return got, len(rates.calls)
+	return got, len(months.calls)
 }
 
 // Аня: 100 000 ₸ и 100 $ год назад. Курсы настоящие, Нацбанка.
@@ -298,15 +299,15 @@ func TestSummary_HungRates(t *testing.T) {
 		}
 
 		start := time.Now()
-		got, err := NewSummaryService(fakeDays(rows), hungMonths{}).Summary(t.Context(), 1, model.SummaryQuery{Currency: "KZT", Rate: model.RateHistorical})
+		got, err := NewSummaryService(fakeDays(rows), rates.NewBooks(hungMonths{})).Summary(t.Context(), 1, model.SummaryQuery{Currency: "KZT", Rate: model.RateHistorical})
 		require.NoError(t, err)
-		require.Equal(t, ratesWait, time.Since(start))
+		require.Equal(t, rates.LoadWait, time.Since(start))
 		require.False(t, got.Complete)
 		require.EqualValues(t, 12, got.Expense)
 
 		gone, cancel := context.WithCancel(t.Context())
 		cancel()
-		_, err = NewSummaryService(fakeDays(rows), hungMonths{}).Summary(gone, 1, model.SummaryQuery{Currency: "KZT", Rate: model.RateHistorical})
+		_, err = NewSummaryService(fakeDays(rows), rates.NewBooks(hungMonths{})).Summary(gone, 1, model.SummaryQuery{Currency: "KZT", Rate: model.RateHistorical})
 		require.ErrorIs(t, err, context.Canceled)
 	})
 }

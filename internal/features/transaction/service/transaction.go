@@ -7,6 +7,7 @@ import (
 
 	accountmodel "github.com/aykokindwork/financier_tracker/internal/features/account/model"
 	categorymodel "github.com/aykokindwork/financier_tracker/internal/features/category/model"
+	ratemodel "github.com/aykokindwork/financier_tracker/internal/features/rate/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
@@ -22,6 +23,7 @@ type TransactionRepo interface {
 	Update(ctx context.Context, userID, id int64, p model.TransactionPatch, remember *categorymodel.RuleKey) (model.Transaction, error)
 	Delete(ctx context.Context, userID, id int64) error
 	Export(ctx context.Context, userID int64, p model.Period, write func(model.ExportRow) error) error
+	HasOtherCurrency(ctx context.Context, userID int64, currency string) (bool, error)
 }
 
 type AccountReader interface {
@@ -33,21 +35,29 @@ type CategoryReader interface {
 	Ensure(ctx context.Context, userID int64, want []categorymodel.Category) (map[string]categorymodel.Category, error)
 }
 
+// RateBooks загружает курсы на нужные дни.
+type RateBooks interface {
+	Load(ctx context.Context, days []time.Time) (ratemodel.Book, error)
+}
+
 type TransactionService struct {
 	repo       TransactionRepo
 	accounts   AccountReader
 	categories CategoryReader
+	rates      RateBooks
 }
 
 func NewTransactionService(
 	repo TransactionRepo,
 	accounts AccountReader,
 	categories CategoryReader,
+	rates RateBooks,
 ) *TransactionService {
 	return &TransactionService{
 		repo:       repo,
 		accounts:   accounts,
 		categories: categories,
+		rates:      rates,
 	}
 }
 

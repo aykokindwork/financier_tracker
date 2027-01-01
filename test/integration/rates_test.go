@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,7 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	ratemodel "github.com/aykokindwork/financier_tracker/internal/features/rate/model"
-	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
 	"github.com/aykokindwork/financier_tracker/internal/integration/rates"
 	"github.com/aykokindwork/financier_tracker/internal/integration/ratesvc"
 	"github.com/aykokindwork/financier_tracker/internal/integration/ratesvc/fakebank"
@@ -27,14 +27,14 @@ import (
 )
 
 // testRates это источник курсов, который тест может подменить. По умолчанию курсов нет.
-type testRates struct{ reportservice.MonthRates }
+type testRates struct{ rates.MonthSource }
 
 func (r *testRates) Month(ctx context.Context, day time.Time) (ratemodel.RateTable, error) {
-	if r.MonthRates == nil {
+	if r.MonthSource == nil {
 		return ratemodel.RateTable{}, apperr.ErrRateUnavailable
 	}
 
-	return r.MonthRates.Month(ctx, day)
+	return r.MonthSource.Month(ctx, day)
 }
 
 type summaryResp struct {
@@ -175,7 +175,7 @@ func TestRates_Summary(t *testing.T) {
 	bankSrv := httptest.NewServer(bank)
 	defer bankSrv.Close()
 	url := startRates(t, store, bankSrv.URL)
-	e.rates.MonthRates = rates.NewCache(context.Background(), rates.New(url, 2*time.Second), time.Minute)
+	e.rates.MonthSource = rates.NewCache(context.Background(), rates.New(url, 2*time.Second), time.Minute)
 
 	got := e.summary(t, u, "month=2020-12&currency=kzt")
 	require.True(t, got.Complete)
@@ -228,7 +228,7 @@ func TestRates_LoadedOnDemand(t *testing.T) {
 	fill(t, store, time.Date(2000, 1, 5, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 31, 0, 0, 0, 0, time.UTC))
 
 	// ttl маленький, чтобы не ждать: неполный месяц живёт в кэше min(ttl, 10s)
-	e.rates.MonthRates = rates.NewCache(context.Background(), rates.New(startRates(t, store, bankSrv.URL), 2*time.Second), 50*time.Millisecond)
+	e.rates.MonthSource = rates.NewCache(context.Background(), rates.New(startRates(t, store, bankSrv.URL), 2*time.Second), 50*time.Millisecond)
 	const q = "month=2000-01&currency=KZT"
 	got := e.summary(t, u, q)
 	require.False(t, got.Complete)
@@ -304,7 +304,7 @@ func TestRates_PeriodMatchesExport(t *testing.T) {
 
 	bank := httptest.NewServer(fakebank.New(dailyRates))
 	defer bank.Close()
-	e.rates.MonthRates = rates.NewCache(context.Background(), rates.New(startRates(t, store, bank.URL), 2*time.Second), time.Minute)
+	e.rates.MonthSource = rates.NewCache(context.Background(), rates.New(startRates(t, store, bank.URL), 2*time.Second), time.Minute)
 
 	check := func(from, to string) summaryResp {
 		got := e.summary(t, u, "currency=KZT&from="+from+"&to="+to)
@@ -355,5 +355,150 @@ func TestRates_PeriodMatchesExport(t *testing.T) {
 	for range 30 {
 		from := first.AddDate(0, 0, rand.N(366))
 		check(from.Format("2006-01-02"), from.AddDate(0, 0, rand.N(367-from.YearDay())).Format("2006-01-02"))
+	}
+}
+
+func (e *env) exportIn(t *testing.T, u user, currency, query string) [][]string {
+	t.Helper()
+	r := e.call(t, "GET", "/transactions/export?currency="+currency+"&"+query, u.token, nil, nil)
+	require.Equal(t, http.StatusOK, r.status, string(r.body))
+	rows, err := parseExportAs(r, exportHeader+";rate;rate_date;amount_"+strings.ToUpper(currency))
+	require.NoError(t, err)
+	return rows
+}
+
+// fixedRates отдаёт одни и те же таблицы, месяцев без таблицы нет.
+type fixedRates map[string]ratemodel.RateTable
+
+func (f fixedRates) Month(_ context.Context, day time.Time) (ratemodel.RateTable, error) {
+	table, ok := f[day.Format("2006-01")]
+	if !ok {
+		return table, apperr.ErrRateUnavailable
+	}
+
+	return table, nil
+}
+
+func rateTable(t *testing.T, days map[string]map[string]string) ratemodel.RateTable {
+	t.Helper()
+	table := ratemodel.RateTable{Base: "KZT", Days: map[string]map[string]*big.Rat{}, Complete: true}
+	for day, rates := range days {
+		table.Days[day] = map[string]*big.Rat{}
+		for code, v := range rates {
+			value, ok := new(big.Rat).SetString(v)
+			require.True(t, ok)
+			table.Days[day][code] = value
+		}
+	}
+
+	return table
+}
+
+func TestRates_ExportColumns(t *testing.T) {
+	e := newEnv(t)
+	u := e.newUser(t, "columns@test.io") // основной счёт в USD
+	kzt, uzs, odd, savings := e.account(t, u, "KZT"), e.account(t, u, "UZS"), e.account(t, u, "ZZZ"), e.secondAccount(t, u, "USD")
+	now := time.Now().UTC()
+	today := now.Format("2006-01-02")
+	e.rates.MonthSource = fixedRates{
+		"2020-12":             rateTable(t, map[string]map[string]string{"2020-12-10": {"USD": "510.25", "UZS": "0.0374"}}),
+		now.Format("2006-01"): rateTable(t, map[string]map[string]string{today: {"USD": "450"}}),
+	}
+	e.spend(t, u, kzt, 10000, "2020-12-10T00:00:00Z")
+	e.spend(t, u, u.accountID, 333, "2020-12-10T23:59:59Z")
+	e.spend(t, u, u.accountID, 100, "2020-12-12T10:00:00Z") // курса на день нет, берём за 10-е
+	e.spend(t, u, uzs, 100000000, "2020-12-13T10:00:00Z")
+	e.spend(t, u, odd, 500, "2020-12-14T10:00:00Z")         // такой валюты в курсах нет
+	e.spend(t, u, u.accountID, 200, "2020-12-25T10:00:00Z") // курс слишком старый
+	require.NoError(t, e.db.Exec(`INSERT INTO transactions (user_id, account_id, category_id, kind, amount, occurred_at, transfer_account_id)
+		SELECT user_id, id, ?, 'income', 1000, '2020-12-15T10:00:00Z', ? FROM accounts WHERE id = ?`, u.categoryID, savings, u.accountID).Error)
+
+	tail := func(rows [][]string) (out [][]string) {
+		for _, r := range rows {
+			out = append(out, append([]string{r[2], r[3], r[5]}, r[8:]...))
+		}
+		return out
+	}
+	const december = "from=2020-12-01&to=2020-12-31"
+	require.Equal(t, [][]string{
+		{"KZT", "expense", "100,00", "1", "", "100,00"},
+		{"USD", "expense", "3,33", "510,25", "2020-12-10", "1699,13"}, // 1699.1325
+		{"USD", "expense", "1,00", "510,25", "2020-12-10", "510,25"},
+		{"UZS", "expense", "1000000,00", "0,0374", "2020-12-10", "37400,00"},
+		{"ZZZ", "expense", "5,00", "", "", ""},
+		{"USD", "transfer", "10,00", "510,25", "2020-12-10", "5102,50"},
+		{"USD", "expense", "2,00", "", "", ""},
+	}, tail(e.exportIn(t, u, "kzt", december)))
+
+	got := tail(e.exportIn(t, u, "USD", december))
+	require.Equal(t, []string{"KZT", "expense", "100,00", "0,001959823616", "2020-12-10", "0,20"}, got[0])
+	require.Equal(t, []string{"USD", "expense", "3,33", "1", "", "3,33"}, got[1])
+
+	// Будущая операция: последний известный курс, и его дата видна.
+	future := now.AddDate(0, 0, 40)
+	e.spend(t, u, u.accountID, 200, future.Format(time.RFC3339))
+	day := future.Format("2006-01-02")
+	require.Equal(t, [][]string{{"USD", "expense", "2,00", "450", today, "900,00"}}, tail(e.exportIn(t, u, "KZT", "from="+day+"&to="+day)))
+
+	// Без currency файл прежний.
+	require.Len(t, e.export(t, u.token, "?"+december), 7)
+
+	for query, code := range map[string]string{
+		"currency=KZT":                                "period_required",
+		"currency=KZT&from=2020-12-01":                "period_required",
+		"currency=KZT&from=2020-01-01&to=2021-01-01":  "period_too_long",
+		"currency=KZT&from=2020-12-02&to=2020-12-01":  "invalid_period",
+		"currency=tenge&from=2020-12-01&to=2020-12-2": "invalid_day",
+		"currency=tenge&" + december:                  "invalid_currency",
+		"currency==1%2B1&" + december:                 "invalid_currency", // код попадает в заголовок файла
+	} {
+		r := e.call(t, "GET", "/transactions/export?"+query, u.token, nil, nil)
+		e.requireCode(t, r, http.StatusBadRequest, code)
+	}
+}
+
+// hungRates зависает, пока запрос не отменят.
+type hungRates struct{ waiting chan struct{} }
+
+func (h hungRates) Month(ctx context.Context, _ time.Time) (ratemodel.RateTable, error) {
+	h.waiting <- struct{}{}
+	<-ctx.Done()
+	return ratemodel.RateTable{}, ctx.Err()
+}
+
+// Сервис курсов завис у десяти человек сразу. Обычный экспорт остальных этого не замечает,
+// а эти десять получают файл без курсов.
+func TestRates_ExportHungService(t *testing.T) {
+	e := newEnv(t)
+	hung := hungRates{make(chan struct{}, 100)}
+	e.rates.MonthSource = hung
+	users := make([]user, 11)
+	for i := range users {
+		users[i] = e.newUser(t, fmt.Sprintf("hung%d@test.io", i))
+		e.spend(t, users[i], users[i].accountID, 100, "2020-12-10T10:00:00Z")
+	}
+
+	var wg sync.WaitGroup
+	got := make([]resp, 10)
+	errs := make([]error, 10)
+	for i := range got {
+		wg.Go(func() {
+			got[i], errs[i] = e.doRequest("GET", "/transactions/export?currency=KZT&from=2020-12-01&to=2020-12-31", users[i].token, nil, nil)
+		})
+	}
+
+	for range 20 { // у каждого два месяца: декабрь и текущий
+		<-hung.waiting
+	}
+
+	start := time.Now()
+	require.Len(t, e.export(t, users[10].token, ""), 1)
+	require.Less(t, time.Since(start), 3*time.Second)
+	wg.Wait()
+	for i, r := range got {
+		require.NoError(t, errs[i])
+		rows, err := parseExportAs(r, exportHeader+";rate;rate_date;amount_KZT")
+		require.NoError(t, err)
+		require.Equal(t, []string{"", "", ""}, rows[0][8:])
 	}
 }

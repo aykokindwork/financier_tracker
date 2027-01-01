@@ -18,7 +18,7 @@ type TransactionService interface {
 	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
 	Update(ctx context.Context, userID, id int64, p model.TransactionPatch, remember bool) (model.Transaction, error)
 	Delete(ctx context.Context, userID, id int64) error
-	Export(ctx context.Context, userID int64, p model.Period, dst io.Writer) error
+	Export(ctx context.Context, userID int64, q model.ExportQuery) (write func(io.Writer) error, err error)
 }
 
 type TransactionHandler struct {

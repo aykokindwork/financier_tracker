@@ -150,14 +150,12 @@ func toCurrency(r model.DayTotal, currency string, rates dayRates) (value *big.R
 		return nil, model.ReasonUnavailable
 	}
 
-	from, okFrom := table.Unit(day, r.Currency)
-	to, okTo := table.Unit(day, currency)
-	if !okFrom || !okTo {
+	rate, ok := table.Cross(day, r.Currency, currency)
+	if !ok {
 		return nil, model.ReasonUnknownCurrency
 	}
 
-	value.Mul(value, from) // в тенге
-	return shorten(value.Quo(value, to)), ""
+	return shorten(value.Mul(value, rate)), ""
 }
 
 // precision: 12 знаков после запятой.

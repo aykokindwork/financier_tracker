@@ -32,6 +32,7 @@ import (
 	transactionmodel "github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
 	transactionrepository "github.com/aykokindwork/financier_tracker/internal/features/transaction/repository"
 	transactionservice "github.com/aykokindwork/financier_tracker/internal/features/transaction/service"
+	"github.com/aykokindwork/financier_tracker/internal/integration/rates"
 	"github.com/aykokindwork/financier_tracker/internal/platform/storage/filestore"
 	"github.com/aykokindwork/financier_tracker/internal/platform/testutil"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
@@ -90,13 +91,13 @@ func newEnvTTL(t *testing.T, accessTTL, refreshTTL time.Duration, mw ...gin.Hand
 		Categories:     categoryservice.NewCategoryService(categoryRepo),
 		Budgets:        budgetservice.NewBudgetService(budgetrepository.NewBudgetRepository(gdb), categoryRepo),
 		BudgetAlerts:   budgetservice.NewAlertService(budgetrepository.NewAlertRepository(gdb)),
-		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo),
+		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo, rates.NewBooks(monthRates)),
 		ExportFiles:    filestore.NewDisk(filestore.DefaultLimits()),
 		Import:         importerservice.NewImportService(txRepo, accountRepo, categoryRepo, 50, 4),
 		KaspiImport:    importerservice.NewKaspiImportService(txRepo, accountRepo, categoryRepo, categoryrepository.NewCategoryRuleRepository(gdb), 50, 4),
 		ImportMaxBytes: 1 << 20,
 		Reports:        reportservice.NewReportService(reportrepository.NewReportRepository(gdb)),
-		Summary:        reportservice.NewSummaryService(reportrepository.NewReportRepository(gdb), monthRates),
+		Summary:        reportservice.NewSummaryService(reportrepository.NewReportRepository(gdb), rates.NewBooks(monthRates)),
 	})
 
 	srv := httptest.NewServer(engine)

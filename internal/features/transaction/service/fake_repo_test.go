@@ -87,3 +87,7 @@ func (f fakeCategories) GetByID(_ context.Context, userID, id int64) (categorymo
 func (f *fakeTxRepo) Export(context.Context, int64, model.Period, func(model.ExportRow) error) error {
 	return nil
 }
+
+func (f *fakeTxRepo) HasOtherCurrency(context.Context, int64, string) (bool, error) {
+	return false, nil
+}

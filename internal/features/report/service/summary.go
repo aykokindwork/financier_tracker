@@ -2,40 +2,31 @@ package service
 
 import (
 	"context"
-	"log/slog"
-	"maps"
-	"slices"
-	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
-	"golang.org/x/sync/errgroup"
 
 	ratemodel "github.com/aykokindwork/financier_tracker/internal/features/rate/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/report/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/tracing"
 )
 
-const (
-	ratesWait     = 7 * time.Second // сколько ждать курсы, дальше отвечаем без них
-	ratesParallel = 4               // месяцев курсов загружаем сразу
-)
-
 type DayTotalsRepo interface {
 	ByDay(ctx context.Context, userID int64, from, to time.Time) ([]model.DayTotal, error)
 }
 
-type MonthRates interface {
-	Month(ctx context.Context, day time.Time) (ratemodel.RateTable, error)
+// RateBooks загружает курсы на нужные дни.
+type RateBooks interface {
+	Load(ctx context.Context, days []time.Time) (ratemodel.Book, error)
 }
 
 // SummaryService собирает отчёт за период в одной валюте.
 type SummaryService struct {
 	repo  DayTotalsRepo
-	rates MonthRates
+	rates RateBooks
 }
 
-func NewSummaryService(repo DayTotalsRepo, rates MonthRates) *SummaryService {
+func NewSummaryService(repo DayTotalsRepo, rates RateBooks) *SummaryService {
 	return &SummaryService{repo: repo, rates: rates}
 }
 
@@ -45,31 +36,27 @@ func (s *SummaryService) Summary(ctx context.Context, userID int64, q model.Summ
 		return model.Summary{}, err
 	}
 
-	past, now, err := s.tables(ctx, rows, q)
+	book, err := s.loadBook(ctx, rows, q.Currency)
 	if err != nil {
 		return model.Summary{}, err
 	}
 
 	_, end := tracing.Start(ctx, "report.convert")
-	out, err := summarize(rows, q, past, now)
+	out, err := summarize(rows, q, book)
 	end(err, attribute.Int("rows", len(rows)), attribute.Int("currencies", countOther(rows, q.Currency)), attribute.Bool("complete", out.Complete))
 	return out, err
 }
 
-func summarize(rows []model.DayTotal, q model.SummaryQuery, past, now ratemodel.RateTable) (model.Summary, error) {
-	today := time.Now().UTC()
-	latest, hasLatest := now.Nearest(today)
-	current := func(time.Time) (ratemodel.RateTable, string, bool) { return now, latest, hasLatest }
+func summarize(rows []model.DayTotal, q model.SummaryQuery, book ratemodel.Book) (model.Summary, error) {
+	_, latest, _ := book.Latest()
+	current := func(time.Time) (ratemodel.RateTable, string, bool) { return book.Latest() }
 
 	nearby := false // хотя бы раз взяли курс соседнего дня
+	today := time.Now().UTC()
 	historical := func(day time.Time) (ratemodel.RateTable, string, bool) {
-		if day.After(today) { // операция с будущей датой: берём последний известный курс
-			return current(day)
-		}
-
-		found, ok := past.Nearest(day)
-		nearby = nearby || ok && found != day.Format(ratemodel.DayLayout)
-		return past, found, ok
+		table, found, ok := book.On(day)
+		nearby = nearby || ok && !day.After(today) && found != day.Format(ratemodel.DayLayout)
+		return table, found, ok
 	}
 
 	calc := func(mode model.RateMode) (model.Converted, error) {
@@ -97,56 +84,24 @@ func summarize(rows []model.DayTotal, q model.SummaryQuery, past, now ratemodel.
 		return model.Summary{}, err
 	}
 
-	return model.Summary{Converted: chosen, Compare: other.SummaryTotals, Stale: past.Stale || now.Stale || nearby}, nil
+	return model.Summary{Converted: chosen, Compare: other.SummaryTotals, Stale: book.Stale() || nearby}, nil
 }
 
-// tables берёт курсы за все месяцы, где есть что переводить, и за текущий. Нет курсов это не ошибка:
-// отчёт получится неполным. Ошибка возвращается, только если сам запрос отменён.
-func (s *SummaryService) tables(
-	ctx context.Context, rows []model.DayTotal, q model.SummaryQuery,
-) (past, now ratemodel.RateTable, err error) {
-	if countOther(rows, q.Currency) == 0 { // всё уже в нужной валюте
-		return past, now, nil
-	}
-
-	today := time.Now().UTC()
-	months := map[string]time.Time{monthKey(today): today}
+// loadBook берёт курсы только за месяцы, где есть что переводить.
+func (s *SummaryService) loadBook(ctx context.Context, rows []model.DayTotal, currency string) (ratemodel.Book, error) {
+	var days []time.Time
 	for _, r := range rows {
-		if r.Currency != q.Currency && !r.Day.After(today) { // за будущие дни курсов ещё нет
-			months[monthKey(r.Day)] = r.Day
+		if r.Currency != currency {
+			days = append(days, r.Day)
 		}
 	}
 
-	// Предел общий: отчёт за год не должен ждать упавший сервис курсов дольше, чем отчёт за месяц.
-	wait, cancel := context.WithTimeout(ctx, ratesWait)
-	defer cancel()
-	var mu sync.Mutex
-	loaded := map[string]ratemodel.RateTable{}
-	var g errgroup.Group
-	g.SetLimit(ratesParallel)
-	for key, day := range months {
-		g.Go(func() error {
-			table, err := s.rates.Month(wait, day)
-			if err != nil {
-				if ctx.Err() == nil {
-					slog.WarnContext(ctx, "no rates for report", "month", key, "err", err)
-				}
-
-				return nil
-			}
-
-			mu.Lock()
-			defer mu.Unlock()
-			loaded[key] = table
-			return nil
-		})
+	if len(days) == 0 { // всё уже в нужной валюте
+		return ratemodel.Book{}, nil
 	}
 
-	_ = g.Wait() // ошибок не бывает: месяц без курсов просто не попал в loaded
-	return ratemodel.Merge(slices.Collect(maps.Values(loaded))), loaded[monthKey(today)], ctx.Err()
+	return s.rates.Load(ctx, days)
 }
-
-func monthKey(day time.Time) string { return day.Format("2006-01") }
 
 // countOther считает валюты, которые надо переводить.
 func countOther(rows []model.DayTotal, currency string) int {

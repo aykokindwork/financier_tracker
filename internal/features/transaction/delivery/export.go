@@ -26,9 +26,13 @@ func (h *TransactionHandler) Export(c *gin.Context) {
 	}
 
 	ctx, userID := c.Request.Context(), httpx.UserID(c)
-	f, err := h.files.Save(ctx, userID, func(dst io.Writer) error {
-		return h.svc.Export(ctx, userID, q.Period, dst)
-	})
+	write, err := h.svc.Export(ctx, userID, q.Export)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	f, err := h.files.Save(ctx, userID, write)
 	if err != nil {
 		_ = c.Error(err)
 		return

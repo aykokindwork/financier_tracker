@@ -49,3 +49,12 @@ func (r *TransactionRepository) Export(
 
 	return rows.Err() // без этого обрыв посередине выглядел бы как конец списка
 }
+
+// HasOtherCurrency: есть ли у человека счета не в currency. Закрытые тоже считаем: их операции попадают в файл.
+func (r *TransactionRepository) HasOtherCurrency(ctx context.Context, userID int64, currency string) (bool, error) {
+	var found bool
+	err := r.db.WithContext(ctx).
+		Raw("SELECT EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND currency <> ?)", userID, currency).
+		Scan(&found).Error
+	return found, err
+}
