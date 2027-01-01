@@ -21,13 +21,18 @@ type UserRepo interface {
 	DeleteSession(ctx context.Context, id string) error
 	ChangePassword(ctx context.Context, u model.User, newHash, keepID string) error
 	DeleteUser(ctx context.Context, u model.User) error
+	RequestReset(ctx context.Context, email string) error
+	FindReset(ctx context.Context, tokenHash []byte) (email string, err error)
+	ResetPassword(ctx context.Context, tokenHash []byte, newHash string) error
 }
 
 type AuthService struct {
 	repo   UserRepo
 	secret []byte
 	ttl    time.Duration
-	limit  loginLimit
+	limit  attemptLimit // пароль
+
+	resetLimit attemptLimit // письма
 }
 
 func NewAuthService(repo UserRepo, secret string, ttl time.Duration) *AuthService {
@@ -36,6 +41,8 @@ func NewAuthService(repo UserRepo, secret string, ttl time.Duration) *AuthServic
 		secret: []byte(secret),
 		ttl:    ttl,
 		limit:  newLoginLimit(),
+
+		resetLimit: newResetLimit(),
 	}
 }
 

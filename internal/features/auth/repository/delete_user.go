@@ -19,6 +19,7 @@ var deleteUserData = []string{
 	"DELETE FROM categories WHERE user_id = ?",
 	"DELETE FROM monthly_totals WHERE user_id = ?",
 	"DELETE FROM outbox_events WHERE user_id = ?", // после операций: их правка могла добавить событие
+	"DELETE FROM password_resets WHERE email = (SELECT email FROM users WHERE id = ?)",
 	"DELETE FROM users WHERE id = ?",
 }
 

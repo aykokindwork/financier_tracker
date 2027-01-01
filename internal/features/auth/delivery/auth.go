@@ -17,6 +17,8 @@ type AuthService interface {
 	Logout(ctx context.Context, sessionID string) error
 	ChangePassword(ctx context.Context, ip string, userID int64, sessionID, current, next string) error
 	DeleteAccount(ctx context.Context, ip string, userID int64, password string) error
+	ForgotPassword(ctx context.Context, ip, email string) error
+	ResetPassword(ctx context.Context, ip, token, password string) error
 }
 
 type AuthHandler struct{ svc AuthService }
@@ -94,11 +96,41 @@ func (h *AuthHandler) DeleteAccount(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func (h *AuthHandler) ForgotPassword(c *gin.Context) {
+	var req schema.ForgotPasswordRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	if err := h.svc.ForgotPassword(c.Request.Context(), c.ClientIP(), req.Email); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+func (h *AuthHandler) ResetPassword(c *gin.Context) {
+	var req schema.ResetPasswordRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	if err := h.svc.ResetPassword(c.Request.Context(), c.ClientIP(), req.Token, req.NewPassword); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
 // Register подключает маршруты, доступные без токена.
 func Register(r gin.IRoutes, svc AuthService) {
 	h := &AuthHandler{svc: svc}
 	r.POST("/auth/register", h.Register)
 	r.POST("/auth/login", h.Login)
+	r.POST("/auth/forgot-password", h.ForgotPassword)
+	r.POST("/auth/reset-password", h.ResetPassword)
 }
 
 // RegisterPrivate подключает маршруты, которым нужен токен.

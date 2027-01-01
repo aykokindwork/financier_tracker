@@ -29,6 +29,8 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 | POST | /auth/register, /auth/login | регистрация, JWT |
 | POST | /auth/logout | закрыть текущую сессию, ответ 204 |
 | POST | /auth/password | сменить пароль: `{"current_password": "...", "new_password": "..."}`, ответ 204 |
+| POST | /auth/forgot-password | письмо со ссылкой для сброса пароля: `{"email": "..."}`, ответ 204, даже если такой почты нет |
+| POST | /auth/reset-password | новый пароль по коду из письма: `{"token": "...", "new_password": "..."}`, ответ 204 |
 | POST | /auth/delete-account | удалить аккаунт и все данные насовсем: `{"password": "..."}`, ответ 204 |
 | GET/POST | /accounts, GET /accounts/:id | счета с балансом |
 | PUT | /accounts/:id/opening | точка отсчёта баланса: `{"amount": 10000000, "date": "2026-11-30"}` |
@@ -51,6 +53,8 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 - **Сессии**: каждый вход это строка в `sessions`, её номер лежит в токене. Выход удаляет строку, смена пароля удаляет все, кроме текущей,
   и токен перестаёт действовать сразу. Цена: один запрос по первичному ключу на каждый запрос к API.
   Неверный старый пароль даёт 403 `wrong_password`, а не 401: сессия при этом жива. Попытки общие со входом.
+- **Сброс пароля**: письма отправляет фоновая задача из очереди в Postgres, поэтому сбой почты их не теряет. Код одноразовый, живёт 30 минут,
+  в базе только его хеш. Подробности: `docs/claude/password-reset-tz.md`.
 - **Удаление аккаунта**: данные в Postgres стираются сразу, одной транзакцией. Копии в аудите (MongoDB) и DLQ живут до 30 дней, в Kafka до 7.
   Запись данных пользователя начинается с блокировки его строки в `users` (`FOR KEY SHARE`), потом счета и категории: тот же порядок у удаления.
 - **Идемпотентность**: `Idempotency-Key` + уникальный индекс `(user_id, key)` и `INSERT ... ON CONFLICT DO NOTHING`;
@@ -259,6 +263,7 @@ curl -X POST "localhost:8091/mode?status=500"   # или ?delay=5s
 |---|---|
 | Метрики | Prometheus и Grafana (`docker-compose.yml`, метрики API на `:2112`, `rates` на `:2113`) |
 | Трейсы | Jaeger, http://localhost:16686 |
+| Письма (для разработки) | Mailpit, http://localhost:8025 |
 | Логи | Kibana, http://localhost:5601, индексы `finance-logs-*` |
 
 Метрики очередей:

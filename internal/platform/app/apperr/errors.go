@@ -14,6 +14,7 @@ var (
 	ErrWrongPassword   = New(KindForbidden, "wrong_password", "current password is wrong")
 	ErrPasswordTooLong = New(KindInvalid, "password_too_long", "password must be at most 72 bytes")
 	ErrTooManyAttempts = New(KindTooManyRequests, "too_many_attempts", "too many attempts, try again later")
+	ErrResetInvalid    = New(KindInvalid, "reset_link_invalid", "reset link is invalid or expired, request a new one")
 )
 
 // Accounts / Categories
@@ -103,6 +104,12 @@ var (
 	ErrEventUnknownType   = New(KindInvalid, "event_unknown_type", "event type is unknown")
 	ErrStorageRejected    = New(KindInvalid, "storage_rejected", "storage rejected the data")
 	ErrStorageUnavailable = New(KindUnavailable, "storage_unavailable", "storage is temporarily unavailable")
+)
+
+// Письма
+var (
+	ErrMailRejected    = New(KindInvalid, "mail_rejected", "mail server rejected the message")
+	ErrMailUnavailable = New(KindUnavailable, "mail_unavailable", "mail server is temporarily unavailable")
 )
 
 // Команда cmd/dlq

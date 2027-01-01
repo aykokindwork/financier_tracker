@@ -2,10 +2,15 @@ package config
 
 import (
 	"fmt"
+	"net"
+	"net/mail"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/mailx"
 )
 
 type Config struct {
@@ -22,6 +27,9 @@ type Config struct {
 	RatesTTL       time.Duration
 	OTLPEndpoint   string
 	LogFile        string
+
+	SMTP             mailx.Config
+	PasswordResetURL string
 }
 
 func Load() (Config, error) {
@@ -75,9 +83,37 @@ func Load() (Config, error) {
 
 	cfg.OTLPEndpoint = getenv("OTLP_ENDPOINT", "localhost:4318")
 
+	if err := loadMail(&cfg); err != nil {
+		return Config{}, err
+	}
+
 	cfg.LogFile = getenv("LOG_FILE", "logs/api.log")
 
 	return cfg, nil
+}
+
+func loadMail(cfg *Config) error {
+	cfg.SMTP = mailx.Config{
+		Addr:     getenv("SMTP_ADDR", "localhost:1025"),
+		User:     os.Getenv("SMTP_USER"),
+		Password: os.Getenv("SMTP_PASSWORD"),
+		From:     getenv("MAIL_FROM", "no-reply@finance.local"),
+	}
+	if _, _, err := net.SplitHostPort(cfg.SMTP.Addr); err != nil {
+		return fmt.Errorf("SMTP_ADDR must be host:port")
+	}
+
+	if a, err := mail.ParseAddress(cfg.SMTP.From); err != nil || a.Address != cfg.SMTP.From {
+		return fmt.Errorf("MAIL_FROM must be an email address")
+	}
+
+	cfg.PasswordResetURL = getenv("PASSWORD_RESET_URL", "http://localhost:5173/reset-password")
+	u, err := url.Parse(cfg.PasswordResetURL)
+	if err != nil || u.Host == "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return fmt.Errorf("PASSWORD_RESET_URL must be a page address (like https://example.com/reset-password)")
+	}
+
+	return nil
 }
 
 // KafkaBrokers отдельно от Load: командам для Kafka база и секреты не нужны.

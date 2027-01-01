@@ -32,6 +32,7 @@ import (
 	transactionservice "github.com/aykokindwork/financier_tracker/internal/features/transaction/service"
 	"github.com/aykokindwork/financier_tracker/internal/integration/rates"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/config"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/mailx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/logx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/tracing"
@@ -156,7 +157,8 @@ func run() error {
 		httpx.Audit(auditSink),
 	)
 
-	authSvc := authservice.NewAuthService(authrepository.NewUserRepository(gdb), cfg.JWTSecret, cfg.TokenTTL)
+	userRepo := authrepository.NewUserRepository(gdb)
+	authSvc := authservice.NewAuthService(userRepo, cfg.JWTSecret, cfg.TokenTTL)
 
 	accountRepo := accountrepository.NewAccountRepository(gdb)
 	categoryRepo := categoryrepository.NewCategoryRepository(gdb)
@@ -201,6 +203,17 @@ func run() error {
 	defer func() {
 		stop()
 		<-relayDone
+	}()
+
+	resetMailer := authservice.NewResetMailer(userRepo, mailx.New(cfg.SMTP), cfg.PasswordResetURL)
+	mailerDone := make(chan struct{})
+	go func() {
+		defer close(mailerDone)
+		resetMailer.Run(ctx)
+	}()
+	defer func() {
+		stop()
+		<-mailerDone
 	}()
 
 	consumer := kafkax.NewConsumer(cfg.KafkaBrokers, cfg.KafkaTopic, totalsGroup)
