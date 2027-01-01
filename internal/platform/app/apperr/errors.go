@@ -43,6 +43,12 @@ var (
 	ErrNothingToRemember = New(KindInvalid, "nothing_to_remember", "transaction has no description, remember is not possible")
 )
 
+// Экспорт
+var (
+	ErrExportInProgress = New(KindTooManyRequests, "export_in_progress", "your previous export is still running, try again later")
+	ErrExportBusy       = New(KindUnavailable, "export_busy", "too many exports right now, try again later")
+)
+
 // Budgets
 var ErrBudgetKind = New(KindInvalid, "budget_needs_expense", "budget is only for expense categories")
 

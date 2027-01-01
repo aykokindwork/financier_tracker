@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -19,6 +20,13 @@ func (h *TransactionHandler) Export(c *gin.Context) {
 	if !httpx.BindQuery(c, &q) {
 		return
 	}
+
+	release, err := h.exports.take(c.Request.Context(), httpx.UserID(c))
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	defer release()
 
 	f, err := tempFile()
 	if err != nil {
@@ -39,6 +47,13 @@ func (h *TransactionHandler) Export(c *gin.Context) {
 
 	if err != nil {
 		_ = c.Error(fmt.Errorf("export file: %w", err))
+		return
+	}
+
+	// Зависшее скачивание держало бы файл вечно. Следующих запросов срок не касается: Go снимает его сам.
+	deadline := time.Now().Add(h.exportSendLimit)
+	if err := http.NewResponseController(c.Writer).SetWriteDeadline(deadline); err != nil {
+		_ = c.Error(fmt.Errorf("export deadline: %w", err))
 		return
 	}
 
