@@ -25,6 +25,7 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 | PATCH/DELETE | /accounts/:id, /categories/:id | переименовать `{"name": "..."}`; удалить можно только без операций, иначе 409 |
 | PUT/DELETE | /categories/:id/budget | лимит расходов на месяц: `{"amount": 3000000, "currency": "KZT"}` |
 | GET | /budgets?month=2027-01 | лимиты: `limit`, `spent`, `left`, `exceeded` |
+| GET | /budget-alerts | предупреждения о превышении лимита, новые сверху |
 | POST | /transactions | создание, обязателен заголовок Idempotency-Key |
 | GET | /transactions, /transactions/:id | список (фильтры, limit/offset) и одна транзакция |
 | PATCH | /transactions/:id | изменить `amount`, `occurred_at`, `description`, `category_id`: меняются только присланные поля |
@@ -129,6 +130,8 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 1. Операция и событие пишутся в одной транзакции (таблица `outbox_events`).
 2. Relay отправляет события в Kafka, топик `transactions.events`, ключ `user_id`.
 3. Consumer `aggregates` обновляет `monthly_totals`, дубли отсекает по `processed_events`.
+4. Consumer `budget-alerts` читает тот же топик независимо от первого и пишет `budget_alerts`, если лимит текущего месяца превышен.
+   Расходы он считает заново по операциям, поэтому дубли и порядок событий ему не мешают.
 
 События: `transaction.created` прибавляет сумму, `transaction.deleted` вычитает, `transaction.updated` вычитает старую
 и прибавляет новую. Порядок не важен. `transaction.category_changed` больше не отправляется, но старые события обрабатываются.
@@ -141,7 +144,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - `make reconcile`: сверить суммы с операциями, пустой результат значит всё сходится
 
 ## Если событие не обработалось
-Одно плохое событие не останавливает остальные и не теряется. Так работают оба consumer: месячные суммы и аудит.
+Одно плохое событие не останавливает остальные и не теряется. Так работают все consumer: месячные суммы, предупреждения и аудит.
 
 | Ошибка | Пример | Что делает consumer |
 |---|---|---|
@@ -161,13 +164,13 @@ make dlq-list DLQ=http.audit.dlq    # то же для аудита
 go run ./cmd/dlq replay -topic transactions.events.dlq -force   # и те, что возвращали уже 3 раза
 ```
 
-Возврат безопасен: суммы защищены `processed_events`, аудит пишется по `request_id`.
+Возврат безопасен: событие снова получат оба consumer топика, но суммы защищены `processed_events`, предупреждение одно на месяц, аудит пишется по `request_id`.
 После 3 возвратов событие остаётся в DLQ, пока не указать `-force`.
 
 Ограничения:
 - пока событие ждёт базу, ждут и остальные события этого consumer;
 - пока событие в DLQ, месячный отчёт неполный, возможна и отрицательная сумма;
-- в DLQ возможны дубли;
+- в DLQ возможны дубли, а битое событие `transactions.events` попадёт туда дважды: от каждого consumer, см. `dlq_group`;
 - если непонятная ошибка касается всех событий (например, не применена миграция), они по одному уйдут в DLQ. После исправления их вернёт `make dlq-replay`.
 
 ## Аудит-лог
@@ -262,6 +265,7 @@ curl -X POST "localhost:8091/mode?status=500"   # или ?delay=5s
 | `rates_cache_total{result}` | кэш: `fresh`, `refreshed`, `stale`, `miss`, `error` | растут `stale` или `error` |
 | `rates_breaker_open` | circuit breaker не пропускает запросы | 1 дольше нескольких минут |
 
+У метрик `kafka_consumer_*` есть метка `group`: один топик читают несколько consumer.
 `kafka_consumer_lag` и `outbox_*` обновляются раз в 15 секунд. Если Kafka недоступна, `kafka_consumer_lag` пропадает,
 если недоступна база, `outbox_*` равны `NaN`. Alertmanager не настроен.
 

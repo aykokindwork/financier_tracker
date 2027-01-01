@@ -81,6 +81,7 @@ func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 		Accounts:       accountservice.NewAccountService(accountRepo),
 		Categories:     categoryservice.NewCategoryService(categoryRepo),
 		Budgets:        budgetservice.NewBudgetService(budgetrepository.NewBudgetRepository(gdb), categoryRepo),
+		BudgetAlerts:   budgetservice.NewAlertService(budgetrepository.NewAlertRepository(gdb)),
 		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo),
 		Import:         importerservice.NewImportService(txRepo, accountRepo, categoryRepo, 50, 4),
 		KaspiImport:    importerservice.NewKaspiImportService(txRepo, accountRepo, categoryRepo, categoryrepository.NewCategoryRuleRepository(gdb), 50, 4),

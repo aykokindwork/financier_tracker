@@ -82,9 +82,12 @@ func (h *BudgetHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-func Register(r gin.IRoutes, svc BudgetService) {
+func Register(r gin.IRoutes, svc BudgetService, alerts AlertService) {
 	h := &BudgetHandler{svc: svc}
 	r.PUT("/categories/:id/budget", h.Set)
 	r.DELETE("/categories/:id/budget", h.Delete)
 	r.GET("/budgets", h.List)
+
+	ah := &AlertHandler{svc: alerts}
+	r.GET("/budget-alerts", ah.List)
 }

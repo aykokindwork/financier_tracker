@@ -47,6 +47,7 @@ const (
 	auditTopic  = "http.audit"
 	auditGroup  = "audit-writer"
 	totalsGroup = "aggregates"
+	alertsGroup = "budget-alerts"
 )
 
 func main() {
@@ -165,12 +166,14 @@ func run() error {
 	reportRepo := reportrepository.NewReportRepository(gdb)
 	ratesClient := rates.New(cfg.RatesURL, 2*time.Second)
 
+	alertSvc := budgetservice.NewAlertService(budgetrepository.NewAlertRepository(gdb))
 	features.Register(engine, features.Handler{
 		DB:             sqlDB,
 		Auth:           authSvc,
 		Accounts:       accountservice.NewAccountService(accountRepo),
 		Categories:     categoryservice.NewCategoryService(categoryRepo),
 		Budgets:        budgetservice.NewBudgetService(budgetrepository.NewBudgetRepository(gdb), categoryRepo),
+		BudgetAlerts:   alertSvc,
 		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo),
 		Import:         importerservice.NewImportService(txRepo, accountRepo, categoryRepo, 500, cfg.ImportWorkers),
 		KaspiImport:    importerservice.NewKaspiImportService(txRepo, accountRepo, categoryRepo, ruleRepo, 500, cfg.ImportWorkers),
@@ -214,9 +217,24 @@ func run() error {
 		<-consumerDone
 	}()
 
+	// Та же очередь, но другая группа: каждая получает все события и помнит своё место.
+	alertConsumer := kafkax.NewConsumer(cfg.KafkaBrokers, cfg.KafkaTopic, alertsGroup)
+	defer alertConsumer.Close()
+
+	alertsDone := make(chan struct{})
+	go func() {
+		defer close(alertsDone)
+		alertConsumer.Run(ctx, alertSvc.Handle)
+	}()
+	defer func() {
+		stop()
+		<-alertsDone
+	}()
+
 	// Метрики очередей собираем отдельно: они нужны как раз тогда, когда обработка встала.
 	var watchers sync.WaitGroup
 	watchers.Go(func() { kafkax.WatchLag(ctx, cfg.KafkaBrokers, cfg.KafkaTopic, totalsGroup) })
+	watchers.Go(func() { kafkax.WatchLag(ctx, cfg.KafkaBrokers, cfg.KafkaTopic, alertsGroup) })
 	watchers.Go(func() { kafkax.WatchLag(ctx, cfg.KafkaBrokers, auditTopic, auditGroup) })
 	watchers.Go(func() { outboxservice.WatchOutbox(ctx, outboxRepo) })
 	defer func() {

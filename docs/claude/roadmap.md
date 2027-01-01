@@ -67,12 +67,13 @@ model/        доменные структуры
 
 ```
 Запрос:  клиент → middleware → handler → service → repository → Postgres
-События: транзакция + outbox_events → relay → Kafka transactions.events → aggregator → monthly_totals
+События: транзакция + outbox_events → relay → Kafka transactions.events ┬→ aggregator → monthly_totals
+                                                                     └→ budget-alerts → budget_alerts
 Аудит:   middleware → очередь в памяти → Kafka http.audit → audit-writer → MongoDB
 Курсы:   отчёт → integration/rates (кэш) → rates → Нацбанк
 ```
 
-Два процесса: `cmd/api` (HTTP API, relay, два consumer) и `cmd/rates`.
+Два процесса: `cmd/api` (HTTP API, relay, три consumer) и `cmd/rates`.
 
 ## Что осталось
 
@@ -92,7 +93,7 @@ model/        доменные структуры
 | 2 | ✅ Баланс счёта (считается запросом, не хранится) | покрывающий индекс |
 | 3 | ✅ Переводы между счетами (одна операция с двумя счетами) | модель данных, `VIEW` |
 | 4 | ✅ Изменение и удаление счетов и категорий | мягкое удаление, `FOR UPDATE` и `FOR KEY SHARE` |
-| 5 | Бюджет по категории и предупреждение о превышении | второй потребитель событий |
+| 5 | ✅ Бюджет по категории и предупреждение о превышении | второй потребитель событий |
 | 6 | ✅ Отчёт в одной валюте по курсу | кэш, работа при недоступном сервисе |
 
 ### 3. Надёжность

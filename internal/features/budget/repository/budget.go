@@ -16,17 +16,26 @@ func NewBudgetRepository(db *gorm.DB) *BudgetRepository {
 	return &BudgetRepository{db: db}
 }
 
-// Set создаёт лимит или заменяет прежний. FOR KEY SHARE не даёт удалить категорию, пока пишем лимит.
-func (r *BudgetRepository) Set(ctx context.Context, userID int64, b model.Budget) error {
-	res := r.db.WithContext(ctx).Exec(`INSERT INTO budgets (category_id, currency, amount)
-		SELECT id, ?, ? FROM categories WHERE id = ? AND user_id = ? AND deleted_at IS NULL FOR KEY SHARE
-		ON CONFLICT (category_id) DO UPDATE SET currency = EXCLUDED.currency, amount = EXCLUDED.amount`,
-		b.Currency, b.Amount, b.CategoryID, userID)
-	if res.Error == nil && res.RowsAffected == 0 {
-		return apperr.ErrNotFound
-	}
+// Set создаёт лимит или заменяет прежний. Если он изменился, предупреждение за month стирается:
+// оно было о старом лимите. FOR KEY SHARE не даёт удалить категорию, пока пишем лимит.
+func (r *BudgetRepository) Set(ctx context.Context, userID int64, b model.Budget, month time.Time) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Exec(`INSERT INTO budgets (category_id, currency, amount)
+			SELECT id, ?, ? FROM categories WHERE id = ? AND user_id = ? AND deleted_at IS NULL FOR KEY SHARE
+			ON CONFLICT (category_id) DO UPDATE SET currency = EXCLUDED.currency, amount = EXCLUDED.amount`,
+			b.Currency, b.Amount, b.CategoryID, userID)
+		if res.Error != nil {
+			return res.Error
+		}
 
-	return res.Error
+		if res.RowsAffected == 0 {
+			return apperr.ErrNotFound
+		}
+
+		return tx.Exec(`DELETE FROM budget_alerts
+			WHERE category_id = ? AND month = ? AND (limit_amount <> ? OR currency <> ?)`,
+			b.CategoryID, month, b.Amount, b.Currency).Error
+	})
 }
 
 func (r *BudgetRepository) Delete(ctx context.Context, userID, categoryID int64) error {

@@ -264,10 +264,10 @@ go run ./cmd/dlq replay -topic transactions.events.dlq
 
 | Метрика | Тип | Метки | На какой вопрос отвечает |
 |---|---|---|---|
-| `kafka_consumer_messages_total` | counter | `topic`, `result` = `ok` / `dlq` | сколько обработали |
-| `kafka_consumer_retries_total` | counter | `topic`, `reason` = `temporary` / `unknown` | часто ли повторяем |
-| `kafka_consumer_stuck_seconds` | gauge | `topic` | сколько бьёмся над текущим событием, 0 если всё хорошо |
-| `kafka_consumer_lag` | gauge | `topic`, `partition` | сколько событий ждёт |
+| `kafka_consumer_messages_total` | counter | `topic`, `group`, `result` = `ok` / `dlq` | сколько обработали |
+| `kafka_consumer_retries_total` | counter | `topic`, `group`, `reason` = `temporary` / `unknown` | часто ли повторяем |
+| `kafka_consumer_stuck_seconds` | gauge | `topic`, `group` | сколько бьёмся над текущим событием, 0 если всё хорошо |
+| `kafka_consumer_lag` | gauge | `topic`, `group`, `partition` | сколько событий ждёт |
 | `outbox_unpublished_events` | gauge | | сколько ещё не ушло в Kafka |
 | `outbox_oldest_unpublished_seconds` | gauge | | как давно ждёт самое старое |
 

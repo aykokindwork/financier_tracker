@@ -58,9 +58,9 @@ func NewConsumer(brokers []string, topic, group string) *Consumer {
 
 func newConsumer(r reader, dlq deadLetters, topic, group string) *Consumer {
 	// Счётчики начинаем с нуля: иначе Prometheus не заметит самое первое событие в DLQ.
-	metrics.ConsumerMessages.WithLabelValues(topic, resultOK)
-	metrics.ConsumerMessages.WithLabelValues(topic, resultDLQ)
-	metrics.ConsumerStuck.Idle(topic)
+	metrics.ConsumerMessages.WithLabelValues(topic, group, resultOK)
+	metrics.ConsumerMessages.WithLabelValues(topic, group, resultDLQ)
+	metrics.ConsumerStuck.Idle(topic, group)
 	return &Consumer{
 		r:     r,
 		dlq:   dlq,
@@ -110,8 +110,8 @@ func (c *Consumer) Run(ctx context.Context, handle Handler) {
 // consume доводит одно событие до конца: оно обработано или лежит в DLQ.
 // false: приложение останавливают, подтверждать событие нельзя.
 func (c *Consumer) consume(ctx context.Context, m kafka.Message, handle Handler) bool {
-	metrics.ConsumerStuck.Busy(c.topic)
-	defer metrics.ConsumerStuck.Idle(c.topic)
+	metrics.ConsumerStuck.Busy(c.topic, c.group)
+	defer metrics.ConsumerStuck.Idle(c.topic, c.group)
 
 	msg := toMessage(m)
 	hctx, end := tracing.Continue(ctx, msg.Headers["traceparent"], "kafka.consume")
@@ -129,7 +129,7 @@ func (c *Consumer) consume(ctx context.Context, m kafka.Message, handle Handler)
 		return false
 	}
 
-	metrics.ConsumerMessages.WithLabelValues(c.topic, result).Inc()
+	metrics.ConsumerMessages.WithLabelValues(c.topic, c.group, result).Inc()
 	return true
 }
 
@@ -179,7 +179,7 @@ func (c *Consumer) process(ctx context.Context, m kafka.Message, msg Message, ha
 			return attempt, err
 		}
 
-		metrics.ConsumerRetries.WithLabelValues(c.topic, string(kind)).Inc()
+		metrics.ConsumerRetries.WithLabelValues(c.topic, c.group, string(kind)).Inc()
 
 		// Пока паузы растут, пишем каждую. На потолке не чаще logInterval.
 		if !c.retry.AtMax(attempt-1) || time.Since(logged) >= logInterval {

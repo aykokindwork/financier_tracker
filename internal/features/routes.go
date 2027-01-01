@@ -30,6 +30,7 @@ type Handler struct {
 	Accounts       accountdelivery.AccountService
 	Categories     categorydelivery.CategoryService
 	Budgets        budgetdelivery.BudgetService
+	BudgetAlerts   budgetdelivery.AlertService
 	Transactions   transactiondelivery.TransactionService
 	Import         importerdelivery.ImportService
 	KaspiImport    importerdelivery.KaspiImportService
@@ -47,7 +48,7 @@ func Register(r *gin.Engine, h Handler) {
 	api := r.Group("/", httpx.Auth(h.Auth))
 	accountdelivery.Register(api, h.Accounts)
 	categorydelivery.Register(api, h.Categories)
-	budgetdelivery.Register(api, h.Budgets)
+	budgetdelivery.Register(api, h.Budgets, h.BudgetAlerts)
 	transactiondelivery.Register(api, h.Transactions)
 	importerdelivery.Register(api, h.Import, h.KaspiImport, h.ImportMaxBytes)
 	reportdelivery.Register(api, h.Reports, h.Summary)
