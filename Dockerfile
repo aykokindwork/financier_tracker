@@ -13,7 +13,7 @@ RUN CGO_ENABLED=0 go install \
 COPY cmd ./cmd
 COPY internal ./internal
 # CGO_ENABLED=0: один файл без системных библиотек, запустится в любом Linux.
-RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/api ./cmd/api
+RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/ ./cmd/api ./cmd/rates
 
 # Этап 2а: миграции. Отработал и закрылся.
 FROM alpine:3.22 AS migrate
@@ -31,3 +31,11 @@ USER 1000:1000
 EXPOSE 8080 2112
 # Без sh -c: сигнал остановки приходит прямо в программу, и она успевает закончить запросы.
 ENTRYPOINT ["/app/api"]
+
+# Этап 2в: сервис курсов.
+FROM alpine:3.22 AS rates
+WORKDIR /app
+COPY --from=build /out/rates ./rates
+USER 1000:1000
+EXPOSE 8090 2113
+ENTRYPOINT ["/app/rates"]
