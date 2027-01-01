@@ -24,7 +24,7 @@ func (h *SummaryHandler) Get(c *gin.Context) {
 	}
 
 	s, err := h.svc.Summary(c.Request.Context(), httpx.UserID(c), model.SummaryQuery{
-		Month: q.Month, Currency: q.Currency, Rate: model.RateMode(q.Rate),
+		From: q.Start, To: q.End, Currency: q.Currency, Rate: model.RateMode(q.Rate),
 	})
 	if err != nil {
 		_ = c.Error(err)

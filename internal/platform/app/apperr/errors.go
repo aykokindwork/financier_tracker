@@ -33,6 +33,8 @@ var (
 	ErrInvalidAmount     = New(KindInvalid, "invalid_amount", "amount must be greater than zero")
 	ErrInvalidDay        = New(KindInvalid, "invalid_day", "from and to must be dates like 2027-01-31")
 	ErrInvalidPeriod     = New(KindInvalid, "invalid_period", "from must not be after to")
+	ErrPeriodRequired    = New(KindInvalid, "period_required", "send either month or both from and to")
+	ErrPeriodTooLong     = New(KindInvalid, "period_too_long", "period must not be longer than one year")
 	ErrAccountNotFound   = New(KindNotFound, "account_not_found", "account not found")
 	ErrCategoryNotFound  = New(KindNotFound, "category_not_found", "category not found")
 	ErrCategoryKind      = New(KindInvalid, "category_kind_mismatch", "new category must have the same kind as the transaction")
