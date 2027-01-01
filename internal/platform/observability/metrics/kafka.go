@@ -14,15 +14,15 @@ import (
 var (
 	ConsumerMessages = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "kafka_consumer_messages_total", Help: "Handled events: ok or moved to the dead-letter topic.",
-	}, []string{"topic", "result"})
+	}, []string{"topic", "group", "result"})
 
 	ConsumerRetries = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "kafka_consumer_retries_total", Help: "Retries by failure kind.",
-	}, []string{"topic", "reason"})
+	}, []string{"topic", "group", "reason"})
 
 	ConsumerLag = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "kafka_consumer_lag", Help: "Events waiting to be handled.",
-	}, []string{"topic", "partition"})
+	}, []string{"topic", "group", "partition"})
 
 	OutboxUnpublished = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "outbox_unpublished_events", Help: "Events not sent to Kafka yet.",
@@ -37,39 +37,42 @@ var (
 // поэтому растёт, даже если обработчик завис.
 var ConsumerStuck = &stuckCollector{
 	desc: prometheus.NewDesc("kafka_consumer_stuck_seconds",
-		"How long the current event is being handled, 0 when idle.", []string{"topic"}, nil),
-	since: map[string]time.Time{},
+		"How long the current event is being handled, 0 when idle.", []string{"topic", "group"}, nil),
+	since: map[consumerKey]time.Time{},
 }
 
 func init() {
 	prometheus.MustRegister(ConsumerStuck)
 }
 
+// consumerKey: один топик могут читать несколько групп.
+type consumerKey struct{ topic, group string }
+
 type stuckCollector struct {
 	desc  *prometheus.Desc
 	mu    sync.Mutex
-	since map[string]time.Time // нулевое время: consumer свободен
+	since map[consumerKey]time.Time // нулевое время: consumer свободен
 }
 
-func (c *stuckCollector) Idle(topic string) {
-	c.set(topic, time.Time{})
+func (c *stuckCollector) Idle(topic, group string) {
+	c.set(consumerKey{topic, group}, time.Time{})
 }
 
-func (c *stuckCollector) Busy(topic string) {
-	c.set(topic, time.Now())
+func (c *stuckCollector) Busy(topic, group string) {
+	c.set(consumerKey{topic, group}, time.Now())
 }
 
-func (c *stuckCollector) set(topic string, t time.Time) {
+func (c *stuckCollector) set(key consumerKey, t time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.since[topic] = t
+	c.since[key] = t
 }
 
 // Seconds сколько времени обрабатывается текущее событие.
-func (c *stuckCollector) Seconds(topic string) float64 {
+func (c *stuckCollector) Seconds(topic, group string) float64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return age(c.since[topic])
+	return age(c.since[consumerKey{topic, group}])
 }
 
 func (c *stuckCollector) Describe(ch chan<- *prometheus.Desc) {
@@ -79,8 +82,8 @@ func (c *stuckCollector) Describe(ch chan<- *prometheus.Desc) {
 func (c *stuckCollector) Collect(ch chan<- prometheus.Metric) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for topic, t := range c.since {
-		ch <- prometheus.MustNewConstMetric(c.desc, prometheus.GaugeValue, age(t), topic)
+	for key, t := range c.since {
+		ch <- prometheus.MustNewConstMetric(c.desc, prometheus.GaugeValue, age(t), key.topic, key.group)
 	}
 }
 

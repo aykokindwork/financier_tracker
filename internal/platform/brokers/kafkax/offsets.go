@@ -113,16 +113,16 @@ func WatchLag(ctx context.Context, brokers []string, topic, group string) {
 		offsets, err := groupOffsets(pctx, cl, topic, group)
 		if err != nil {
 			if ctx.Err() == nil {
-				slog.Warn("kafka lag", "topic", topic, "err", err)
+				slog.Warn("kafka lag", "topic", topic, "group", group, "err", err)
 			}
 
 			// Лучше никакого числа, чем старое: оно выглядело бы как «всё хорошо».
-			metrics.ConsumerLag.DeletePartialMatch(map[string]string{"topic": topic})
+			metrics.ConsumerLag.DeletePartialMatch(map[string]string{"topic": topic, "group": group})
 			return
 		}
 
 		for _, p := range offsets {
-			metrics.ConsumerLag.WithLabelValues(topic, strconv.Itoa(p.partition)).Set(float64(p.end - p.next))
+			metrics.ConsumerLag.WithLabelValues(topic, group, strconv.Itoa(p.partition)).Set(float64(p.end - p.next))
 		}
 	})
 }

@@ -271,7 +271,7 @@ func TestLag_StuckConsumer(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel() // хватает на одно измерение
 		kafkax.WatchLag(ctx, []string{kafkaAddr}, topic, topic)
-		return promtest.ToFloat64(metrics.ConsumerLag.WithLabelValues(topic, "0"))
+		return promtest.ToFloat64(metrics.ConsumerLag.WithLabelValues(topic, topic, "0"))
 	}
 	require.Equal(t, 5.0, lag())
 	close(release)

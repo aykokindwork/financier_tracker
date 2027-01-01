@@ -28,3 +28,14 @@ type BudgetResponse struct {
 	Left       int64  `json:"left"` // меньше нуля: лимит превышен
 	Exceeded   bool   `json:"exceeded"`
 }
+
+// AlertResponse: limit и spent такие, какими были в момент предупреждения.
+type AlertResponse struct {
+	CategoryID int64     `json:"category_id"`
+	Category   string    `json:"category"`
+	Month      string    `json:"month"`
+	Currency   string    `json:"currency"`
+	Limit      int64     `json:"limit"`
+	Spent      int64     `json:"spent"`
+	CreatedAt  time.Time `json:"created_at"`
+}

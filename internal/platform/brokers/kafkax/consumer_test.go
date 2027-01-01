@@ -175,8 +175,8 @@ func TestRun_PermanentIsTriedOnce(t *testing.T) {
 	require.Equal(t, []int64{0, 1}, r.committed)
 	require.Len(t, dlq.msgs, 1)
 	require.Equal(t, "secret-body", string(dlq.msgs[0].Value))
-	require.Equal(t, 1.0, promtest.ToFloat64(metrics.ConsumerMessages.WithLabelValues(t.Name(), "ok")))
-	require.Equal(t, 1.0, promtest.ToFloat64(metrics.ConsumerMessages.WithLabelValues(t.Name(), "dlq")))
+	require.Equal(t, 1.0, promtest.ToFloat64(metrics.ConsumerMessages.WithLabelValues(t.Name(), "g", "ok")))
+	require.Equal(t, 1.0, promtest.ToFloat64(metrics.ConsumerMessages.WithLabelValues(t.Name(), "g", "dlq")))
 	require.Contains(t, log.String(), "offset=0 attempts=1 kind=permanent")
 	require.NotContains(t, log.String(), "secret-body")
 }
@@ -194,7 +194,7 @@ func TestRun_UnknownHasLimit(t *testing.T) {
 		return errors.New("boom")
 	})
 	require.Len(t, dlq.msgs, 2)
-	require.Equal(t, 2.0*(maxUnknown-1), promtest.ToFloat64(metrics.ConsumerRetries.WithLabelValues(t.Name(), "unknown")))
+	require.Equal(t, 2.0*(maxUnknown-1), promtest.ToFloat64(metrics.ConsumerRetries.WithLabelValues(t.Name(), "g", "unknown")))
 	require.Len(t, at, 2*maxUnknown) // у второго события свой счётчик
 	require.Equal(t, []int64{0, 1, 2}, r.committed)
 	spent := at[maxUnknown-1] - at[0]
@@ -284,10 +284,10 @@ func TestRun_StuckMetric(t *testing.T) {
 		}()
 
 		time.Sleep(5 * time.Minute)
-		require.Equal(t, 300.0, metrics.ConsumerStuck.Seconds("stuck"))
+		require.Equal(t, 300.0, metrics.ConsumerStuck.Seconds("stuck", "g"))
 		close(release)
 		synctest.Wait()
-		require.Zero(t, metrics.ConsumerStuck.Seconds("stuck"))
+		require.Zero(t, metrics.ConsumerStuck.Seconds("stuck", "g"))
 		cancel()
 		<-done
 	})

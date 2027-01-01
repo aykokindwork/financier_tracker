@@ -10,7 +10,7 @@ import (
 )
 
 type BudgetRepo interface {
-	Set(ctx context.Context, userID int64, b model.Budget) error
+	Set(ctx context.Context, userID int64, b model.Budget, month time.Time) error
 	Delete(ctx context.Context, userID, categoryID int64) error
 	Statuses(ctx context.Context, userID int64, from, to time.Time) ([]model.Status, error)
 }
@@ -43,7 +43,7 @@ func (s *BudgetService) Set(ctx context.Context, userID int64, b model.Budget) e
 		return apperr.ErrBudgetKind
 	}
 
-	return s.repo.Set(ctx, userID, b)
+	return s.repo.Set(ctx, userID, b, model.MonthOf(time.Now()))
 }
 
 func (s *BudgetService) Delete(ctx context.Context, userID, categoryID int64) error {
