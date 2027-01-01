@@ -10,6 +10,7 @@ import (
 
 	accountdelivery "github.com/aykokindwork/financier_tracker/internal/features/account/delivery"
 	authdelivery "github.com/aykokindwork/financier_tracker/internal/features/auth/delivery"
+	budgetdelivery "github.com/aykokindwork/financier_tracker/internal/features/budget/delivery"
 	categorydelivery "github.com/aykokindwork/financier_tracker/internal/features/category/delivery"
 	importerdelivery "github.com/aykokindwork/financier_tracker/internal/features/importer/delivery"
 	ratedelivery "github.com/aykokindwork/financier_tracker/internal/features/rate/delivery"
@@ -28,6 +29,7 @@ type Handler struct {
 	Auth           authdelivery.AuthService
 	Accounts       accountdelivery.AccountService
 	Categories     categorydelivery.CategoryService
+	Budgets        budgetdelivery.BudgetService
 	Transactions   transactiondelivery.TransactionService
 	Import         importerdelivery.ImportService
 	KaspiImport    importerdelivery.KaspiImportService
@@ -45,6 +47,7 @@ func Register(r *gin.Engine, h Handler) {
 	api := r.Group("/", httpx.Auth(h.Auth))
 	accountdelivery.Register(api, h.Accounts)
 	categorydelivery.Register(api, h.Categories)
+	budgetdelivery.Register(api, h.Budgets)
 	transactiondelivery.Register(api, h.Transactions)
 	importerdelivery.Register(api, h.Import, h.KaspiImport, h.ImportMaxBytes)
 	reportdelivery.Register(api, h.Reports, h.Summary)
