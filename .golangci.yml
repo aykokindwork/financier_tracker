@@ -1,4 +1,4 @@
-# Настройки линтера golangci-lint. Запуск у себя: make lint
+# Настройки линтера golangci-lint. Локальный запуск: make lint
 version: "2"
 
 run:

@@ -3,6 +3,9 @@
 export
 
 MIGRATIONS_DIR = migrations
+# контейнер api пишет в ./logs от имени текущего пользователя хоста
+export APP_UID := $(shell id -u)
+export APP_GID := $(shell id -g)
 TEST_DB_DSN ?= postgres://finance:finance@localhost:5432/finance_test?sslmode=disable
 TEST_RATES_DB_DSN ?= postgres://finance:finance@localhost:5432/rates_test?sslmode=disable
 RATES_DB_DSN ?= postgres://finance:finance@localhost:5432/rates?sslmode=disable
@@ -12,7 +15,6 @@ create-db = docker compose exec -T postgres psql -U finance -d postgres -tAc \
 	docker compose exec -T postgres psql -U finance -d postgres -c "CREATE DATABASE $(1)"
 KAFKA_BIN = docker compose exec -T kafka /opt/kafka/bin
 KAFKA_ADDR = --bootstrap-server localhost:9092
-DLQ_CONFIG = --config retention.ms=2592000000 # 30 дней
 DLQ ?= transactions.events.dlq
 
 .PHONY: up down run rates rates-run rates-fake fake-bank kafka-topic dlq-list dlq-replay \
@@ -20,14 +22,17 @@ DLQ ?= transactions.events.dlq
 	lint vet test cover test-db test-integration test-stress check check-all \
 	gen-csv seed explain
 
+# Всё сразу: базы, миграции, топики, приложение. Папку logs создаём сами, иначе её создаст Docker от имени root.
 up:
-	docker compose up -d --wait
-	"$(MAKE)" kafka-topic
+	mkdir -p logs
+	docker compose up -d --build --wait
 
 down:
 	docker compose down
 
+# Приложение без контейнера, для разработки. Контейнер api останавливаем: порт один.
 run:
+	docker compose stop api
 	go run ./cmd/api
 
 # Сервис курсов: своя база, свои миграции
@@ -49,14 +54,7 @@ rates-fake:
 	"$(MAKE)" rates-run RATES_DB_DSN="$(subst /rates?,/rates_fake?,$(RATES_DB_DSN))" BANK_URL=http://localhost:8091
 
 kafka-topic:
-	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
-		--topic transactions.events --partitions 3 --replication-factor 1
-	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
-		--topic http.audit --partitions 3 --replication-factor 1
-	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
-		--topic transactions.events.dlq --partitions 3 --replication-factor 1 $(DLQ_CONFIG)
-	$(KAFKA_BIN)/kafka-topics.sh $(KAFKA_ADDR) --create --if-not-exists \
-		--topic http.audit.dlq --partitions 3 --replication-factor 1 $(DLQ_CONFIG)
+	docker compose run --rm kafka-topics
 
 # События, которые не удалось обработать. Другой топик: make dlq-list DLQ=http.audit.dlq
 dlq-list:
