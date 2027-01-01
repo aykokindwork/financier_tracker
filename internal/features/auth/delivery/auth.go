@@ -12,7 +12,8 @@ import (
 
 type AuthService interface {
 	Register(ctx context.Context, email, password string) (model.User, error)
-	Login(ctx context.Context, ip, email, password string) (string, error)
+	Login(ctx context.Context, ip, email, password string) (model.Tokens, error)
+	Refresh(ctx context.Context, token string) (model.Tokens, error)
 	Authenticate(ctx context.Context, token string) (userID int64, sessionID string, err error)
 	Logout(ctx context.Context, sessionID string) error
 	ChangePassword(ctx context.Context, ip string, userID int64, sessionID, current, next string) error
@@ -48,13 +49,33 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	token, err := h.svc.Login(c.Request.Context(), c.ClientIP(), req.Email, req.Password)
+	tokens, err := h.svc.Login(c.Request.Context(), c.ClientIP(), req.Email, req.Password)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
 
-	c.JSON(http.StatusOK, schema.TokenResponse{AccessToken: token})
+	sendTokens(c, tokens)
+}
+
+func (h *AuthHandler) Refresh(c *gin.Context) {
+	var req schema.RefreshRequest
+	if !httpx.BindJSON(c, &req) {
+		return
+	}
+
+	tokens, err := h.svc.Refresh(c.Request.Context(), req.RefreshToken)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	sendTokens(c, tokens)
+}
+
+func sendTokens(c *gin.Context, t model.Tokens) {
+	c.Header("Cache-Control", "no-store") // токены не должны остаться в кэше браузера или прокси
+	c.JSON(http.StatusOK, schema.TokenResponse{AccessToken: t.Access, RefreshToken: t.Refresh})
 }
 
 func (h *AuthHandler) Logout(c *gin.Context) {
@@ -129,6 +150,7 @@ func Register(r gin.IRoutes, svc AuthService) {
 	h := &AuthHandler{svc: svc}
 	r.POST("/auth/register", h.Register)
 	r.POST("/auth/login", h.Login)
+	r.POST("/auth/refresh", h.Refresh) // без access-токена: он к этому времени истёк
 	r.POST("/auth/forgot-password", h.ForgotPassword)
 	r.POST("/auth/reset-password", h.ResetPassword)
 }

@@ -67,6 +67,13 @@ type UserResponse struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type RefreshRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required,max=1000"`
+}
+
+func (r *RefreshRequest) Validate() error { return nil }
+
 type TokenResponse struct {
-	AccessToken string `json:"access_token"`
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
 }

@@ -17,7 +17,8 @@ type Config struct {
 	HTTPAddr       string
 	DBDSN          string
 	JWTSecret      string
-	TokenTTL       time.Duration
+	AccessTTL      time.Duration
+	RefreshTTL     time.Duration
 	ImportMaxBytes int64
 	ImportWorkers  int
 	KafkaBrokers   []string
@@ -37,7 +38,6 @@ func Load() (Config, error) {
 		HTTPAddr:  getenv("HTTP_ADDR", ":8080"),
 		DBDSN:     os.Getenv("DB_DSN"),
 		JWTSecret: os.Getenv("JWT_SECRET"),
-		TokenTTL:  time.Hour,
 	}
 	if cfg.DBDSN == "" {
 		return Config{}, fmt.Errorf("DB_DSN is required")
@@ -45,6 +45,10 @@ func Load() (Config, error) {
 
 	if len(cfg.JWTSecret) < 16 {
 		return Config{}, fmt.Errorf("JWT_SECRET is required (min 16 chars)")
+	}
+
+	if err := loadTokens(&cfg); err != nil {
+		return Config{}, err
 	}
 
 	cfg.ImportMaxBytes = 20 << 20
@@ -74,12 +78,10 @@ func Load() (Config, error) {
 
 	cfg.RatesURL = getenv("RATES_URL", "http://localhost:8090")
 
-	ttl, err := time.ParseDuration(getenv("RATES_TTL", "10m"))
-	if err != nil || ttl <= 0 {
-		return Config{}, fmt.Errorf("RATES_TTL must be a positive duration (like 10m)")
+	var err error
+	if cfg.RatesTTL, err = duration("RATES_TTL", "10m"); err != nil {
+		return Config{}, err
 	}
-
-	cfg.RatesTTL = ttl
 
 	cfg.OTLPEndpoint = getenv("OTLP_ENDPOINT", "localhost:4318")
 
@@ -90,6 +92,33 @@ func Load() (Config, error) {
 	cfg.LogFile = getenv("LOG_FILE", "logs/api.log")
 
 	return cfg, nil
+}
+
+func loadTokens(cfg *Config) (err error) {
+	if cfg.AccessTTL, err = duration("ACCESS_TOKEN_TTL", "15m"); err != nil {
+		return err
+	}
+
+	if cfg.RefreshTTL, err = duration("REFRESH_TOKEN_TTL", "720h"); err != nil {
+		return err
+	}
+
+	// Иначе access пережил бы свою сессию, и обновлять его было бы нечем.
+	if cfg.RefreshTTL <= cfg.AccessTTL {
+		return fmt.Errorf("REFRESH_TOKEN_TTL must be longer than ACCESS_TOKEN_TTL")
+	}
+
+	return nil
+}
+
+// duration читает срок вида 30s, 15m или 720h. Дней в этом формате нет.
+func duration(key, def string) (time.Duration, error) {
+	d, err := time.ParseDuration(getenv(key, def))
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("%s must be a positive duration (like %s)", key, def)
+	}
+
+	return d, nil
 }
 
 func loadMail(cfg *Config) error {

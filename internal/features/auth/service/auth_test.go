@@ -21,7 +21,7 @@ var ctx = context.Background()
 
 func newAuth() (*AuthService, *fakeUserRepo) {
 	repo := newFakeUserRepo()
-	return NewAuthService(repo, testSecret, time.Hour), repo
+	return NewAuthService(repo, testSecret, time.Hour, 24*time.Hour), repo
 }
 
 func TestRegister_NormalizesEmailAndHashesPassword(t *testing.T) {
@@ -80,10 +80,10 @@ func TestToken_RoundTrip(t *testing.T) {
 	u, err := s.Register(ctx, "a@b.com", "password123")
 	require.NoError(t, err)
 
-	token, err := s.Login(ctx, testIP, " A@b.com", "password123") // email нормализуется и при входе
+	tokens, err := s.Login(ctx, testIP, " A@b.com", "password123") // email нормализуется и при входе
 	require.NoError(t, err)
 
-	id, session, err := s.Authenticate(ctx, token)
+	id, session, err := s.Authenticate(ctx, tokens.Access)
 	require.NoError(t, err)
 	require.Equal(t, u.ID, id)
 	require.NotEmpty(t, session)
@@ -96,8 +96,8 @@ func TestAuthenticate_RejectsBadTokens(t *testing.T) {
 	good, err := s.Login(ctx, testIP, "a@b.com", "password123")
 	require.NoError(t, err)
 
-	other := NewAuthService(repo, "another-secret-0987654321", time.Hour)
-	expired := NewAuthService(repo, testSecret, -time.Minute)
+	other := NewAuthService(repo, "another-secret-0987654321", time.Hour, 24*time.Hour)
+	expired := NewAuthService(repo, testSecret, -time.Minute, 24*time.Hour)
 	expiredToken, err := expired.Login(ctx, testIP, "a@b.com", "password123")
 	require.NoError(t, err)
 
@@ -120,11 +120,11 @@ func TestAuthenticate_RejectsBadTokens(t *testing.T) {
 	}{
 		"garbage":          {s, "garbage"},
 		"empty":            {s, ""},
-		"wrong secret":     {other, good},
-		"expired":          {s, expiredToken},
+		"wrong secret":     {other, good.Access},
+		"expired":          {s, expiredToken.Access},
 		"alg none":         {s, noneToken},
 		"no session":       {s, noSession},
-		"tampered payload": {s, good[:len(good)-3] + "xyz"},
+		"tampered payload": {s, good.Access[:len(good.Access)-3] + "xyz"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -158,7 +158,7 @@ func run() error {
 	)
 
 	userRepo := authrepository.NewUserRepository(gdb)
-	authSvc := authservice.NewAuthService(userRepo, cfg.JWTSecret, cfg.TokenTTL)
+	authSvc := authservice.NewAuthService(userRepo, cfg.JWTSecret, cfg.AccessTTL, cfg.RefreshTTL)
 
 	accountRepo := accountrepository.NewAccountRepository(gdb)
 	categoryRepo := categoryrepository.NewCategoryRepository(gdb)

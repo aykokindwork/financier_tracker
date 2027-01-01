@@ -57,7 +57,7 @@ func (f *fakeUserRepo) GetByID(_ context.Context, id int64) (model.User, error) 
 	return model.User{}, apperr.ErrNotFound
 }
 
-func (f *fakeUserRepo) CreateSession(_ context.Context, u model.User, _ time.Time) (string, error) {
+func (f *fakeUserRepo) CreateSession(_ context.Context, u model.User, _ []byte, _ time.Time) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.nextID++
@@ -107,3 +107,7 @@ func (f *fakeUserRepo) FindReset(context.Context, []byte) (string, error) {
 }
 
 func (f *fakeUserRepo) ResetPassword(context.Context, []byte, string) error { return nil }
+
+func (f *fakeUserRepo) RotateRefresh(context.Context, model.Rotation) (int64, error) {
+	return 0, apperr.ErrUnauthorized
+}

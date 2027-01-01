@@ -116,7 +116,7 @@ func TestSessionDB_LoginWaitsForChange(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := repo.CreateSession(t.Context(), checked, time.Now().Add(time.Hour))
+		_, err := repo.CreateSession(t.Context(), checked, []byte("hash"), time.Now().Add(time.Hour))
 		done <- err
 	}()
 	require.Eventually(t, func() bool {

@@ -80,7 +80,7 @@ func TestAuditMasksSecretsAndKeepsBody(t *testing.T) {
 		c.Status(http.StatusOK)
 	})
 
-	body := `{"user":{"password":"qwerty123"},"current_password":"qwerty123","New_Password":"qwerty123"}`
+	body := `{"user":{"password":"qwerty123"},"current_password":"qwerty123","New_Password":"qwerty123","refresh_token":"qwerty123","token":"qwerty123"}`
 	req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer abc.def")
