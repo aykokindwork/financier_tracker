@@ -246,3 +246,27 @@ func TestDeleteAccountDB_Concurrent(t *testing.T) {
 		require.Equal(t, empty, e.dump(t))
 	}
 }
+
+// Удаление ждёт долгий запрос, а новые уже не пускает: иначе их поток не дал бы удалить аккаунт никогда.
+func TestDeleteAccountDB_ClosesSessionsFirst(t *testing.T) {
+	e := newEnv(t)
+	u := e.newUser(t, "anya@test.io")
+
+	slow := e.db.Begin() // запрос, который ещё пишет данные
+	defer slow.Rollback()
+	require.NoError(t, slow.Exec("SELECT 1 FROM users FOR KEY SHARE").Error)
+
+	done := make(chan resp, 1)
+	go func() {
+		r, _ := e.doRequest("POST", "/auth/delete-account", u.token, nil, map[string]any{"password": "password123"})
+		done <- r
+	}()
+	require.Eventually(t, func() bool {
+		r, err := e.doRequest("GET", "/accounts", u.token, nil, nil)
+		return err == nil && r.status == http.StatusUnauthorized
+	}, 10*time.Second, 20*time.Millisecond)
+	require.Empty(t, done) // само удаление ещё ждёт
+
+	require.NoError(t, slow.Commit().Error)
+	require.Equal(t, http.StatusNoContent, (<-done).status)
+}
