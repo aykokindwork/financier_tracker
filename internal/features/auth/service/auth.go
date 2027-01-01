@@ -3,20 +3,23 @@ package service
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/features/auth/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
-	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type UserRepo interface {
 	Create(ctx context.Context, u *model.User) error
 	GetByEmail(ctx context.Context, email string) (model.User, error)
+	GetByID(ctx context.Context, id int64) (model.User, error)
+	CreateSession(ctx context.Context, u model.User, expiresAt time.Time) (string, error)
+	SessionExists(ctx context.Context, userID int64, id string) (bool, error)
+	DeleteSession(ctx context.Context, id string) error
+	ChangePassword(ctx context.Context, u model.User, newHash, keepID string) error
 }
 
 type AuthService struct {
@@ -39,19 +42,25 @@ func normalizeEmail(s string) string {
 	return strings.ToLower(strings.TrimSpace(s))
 }
 
-func (s *AuthService) Register(ctx context.Context, email, password string) (model.User, error) {
+// hashPassword: bcrypt не принимает больше 72 байт.
+func hashPassword(password string) (string, error) {
 	if len(password) > 72 {
-		return model.User{}, apperr.ErrPasswordTooLong
+		return "", apperr.ErrPasswordTooLong
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	return string(hash), err
+}
+
+func (s *AuthService) Register(ctx context.Context, email, password string) (model.User, error) {
+	hash, err := hashPassword(password)
 	if err != nil {
 		return model.User{}, err
 	}
 
 	u := model.User{
 		Email:        normalizeEmail(email),
-		PasswordHash: string(hash),
+		PasswordHash: hash,
 	}
 	if err := s.repo.Create(ctx, &u); err != nil {
 		return model.User{}, err
@@ -67,7 +76,7 @@ func (s *AuthService) Login(ctx context.Context, ip, email, password string) (st
 		return "", err
 	}
 
-	u, err := s.checkPassword(ctx, email, password)
+	token, err := s.login(ctx, email, password)
 	if errors.Is(err, apperr.ErrInvalidCredentials) {
 		return "", err
 	}
@@ -78,7 +87,16 @@ func (s *AuthService) Login(ctx context.Context, ip, email, password string) (st
 	}
 
 	s.limit.success(ip, email)
-	return s.issueToken(u.ID)
+	return token, nil
+}
+
+func (s *AuthService) login(ctx context.Context, email, password string) (string, error) {
+	u, err := s.checkPassword(ctx, email, password)
+	if err != nil {
+		return "", err
+	}
+
+	return s.openSession(ctx, u)
 }
 
 // noUserHash проверяют, когда почты нет: без этого ответ пришёл бы мгновенно и выдал, что её нет.
@@ -105,32 +123,4 @@ func (s *AuthService) checkPassword(ctx context.Context, email, password string)
 	}
 
 	return u, nil
-}
-
-func (s *AuthService) issueToken(userID int64) (string, error) {
-	now := time.Now()
-	claims := jwt.RegisteredClaims{
-		Subject:   strconv.FormatInt(userID, 10),
-		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(now.Add(s.ttl)),
-	}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
-}
-
-func (s *AuthService) ParseToken(token string) (int64, error) {
-	claims := &jwt.RegisteredClaims{}
-	t, err := jwt.ParseWithClaims(token, claims,
-		func(*jwt.Token) (any, error) { return s.secret, nil },
-		jwt.WithValidMethods([]string{"HS256"}),
-	)
-	if err != nil || !t.Valid {
-		return 0, apperr.ErrInvalidCredentials
-	}
-
-	id, err := strconv.ParseInt(claims.Subject, 10, 64)
-	if err != nil {
-		return 0, apperr.ErrInvalidCredentials
-	}
-
-	return id, nil
 }

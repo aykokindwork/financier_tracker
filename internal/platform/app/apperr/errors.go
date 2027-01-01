@@ -10,8 +10,10 @@ var (
 var (
 	ErrUnauthorized       = New(KindUnauthorized, "unauthorized", "unauthorized")
 	ErrInvalidCredentials = New(KindUnauthorized, "invalid_credentials", "invalid credentials")
-	ErrPasswordTooLong    = New(KindInvalid, "password_too_long", "password must be at most 72 bytes")
-	ErrTooManyAttempts    = New(KindTooManyRequests, "too_many_attempts", "too many attempts, try again later")
+	// 403, а не 401: сессия жива, выходить из аккаунта не нужно.
+	ErrWrongPassword   = New(KindForbidden, "wrong_password", "current password is wrong")
+	ErrPasswordTooLong = New(KindInvalid, "password_too_long", "password must be at most 72 bytes")
+	ErrTooManyAttempts = New(KindTooManyRequests, "too_many_attempts", "too many attempts, try again later")
 )
 
 // Accounts / Categories

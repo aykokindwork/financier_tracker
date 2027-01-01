@@ -14,7 +14,6 @@ var secret = map[string]bool{
 	"authorization": true,
 	"cookie":        true,
 	"x-api-key":     true,
-	"password":      true,
 	"token":         true,
 	"access_token":  true,
 	"secret":        true,
@@ -25,7 +24,8 @@ var secret = map[string]bool{
 }
 
 func isSecret(key string) bool {
-	return secret[strings.ToLower(key)]
+	key = strings.ToLower(key)
+	return secret[key] || strings.Contains(key, "password") // current_password, new_password и будущие
 }
 
 func Headers(h http.Header) map[string]string {

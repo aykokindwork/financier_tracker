@@ -29,3 +29,9 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (model.Us
 	err := r.db.WithContext(ctx).Where("email = ?", email).First(&u).Error
 	return u, storerr.Find(err)
 }
+
+func (r *UserRepository) GetByID(ctx context.Context, id int64) (model.User, error) {
+	var u model.User
+	err := r.db.WithContext(ctx).First(&u, id).Error
+	return u, storerr.Find(err)
+}

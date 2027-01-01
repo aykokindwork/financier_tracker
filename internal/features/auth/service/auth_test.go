@@ -83,12 +83,13 @@ func TestToken_RoundTrip(t *testing.T) {
 	token, err := s.Login(ctx, testIP, " A@b.com", "password123") // email нормализуется и при входе
 	require.NoError(t, err)
 
-	id, err := s.ParseToken(token)
+	id, session, err := s.Authenticate(ctx, token)
 	require.NoError(t, err)
 	require.Equal(t, u.ID, id)
+	require.NotEmpty(t, session)
 }
 
-func TestParseToken_RejectsBadTokens(t *testing.T) {
+func TestAuthenticate_RejectsBadTokens(t *testing.T) {
 	s, repo := newAuth()
 	_, err := s.Register(ctx, "a@b.com", "password123")
 	require.NoError(t, err)
@@ -106,6 +107,13 @@ func TestParseToken_RejectsBadTokens(t *testing.T) {
 	}).SignedString(jwt.UnsafeAllowNoneSignatureType)
 	require.NoError(t, err)
 
+	// Токен, выданный до появления сессий: подпись и срок верны, номера нет.
+	noSession, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
+		Subject:   "1",
+		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+	}).SignedString([]byte(testSecret))
+	require.NoError(t, err)
+
 	cases := map[string]struct {
 		parser *AuthService
 		token  string
@@ -115,12 +123,13 @@ func TestParseToken_RejectsBadTokens(t *testing.T) {
 		"wrong secret":     {other, good},
 		"expired":          {s, expiredToken},
 		"alg none":         {s, noneToken},
+		"no session":       {s, noSession},
 		"tampered payload": {s, good[:len(good)-3] + "xyz"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := tc.parser.ParseToken(tc.token)
-			require.Error(t, err)
+			_, _, err := tc.parser.Authenticate(ctx, tc.token)
+			require.ErrorIs(t, err, apperr.ErrUnauthorized)
 		})
 	}
 }
