@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"time"
 
 	"github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/transaction/schema"
@@ -23,10 +22,8 @@ type TransactionService interface {
 }
 
 type TransactionHandler struct {
-	svc     TransactionService
-	exports *exportSlots
-
-	exportSendLimit time.Duration
+	svc   TransactionService
+	files FileStore
 }
 
 func toTransactionResponse(t model.Transaction) schema.TransactionResponse {
@@ -195,12 +192,8 @@ func (h *TransactionHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-func Register(r gin.IRoutes, svc TransactionService) {
-	h := &TransactionHandler{
-		svc:             svc,
-		exports:         newExportSlots(maxExports, exportWait),
-		exportSendLimit: exportSendLimit,
-	}
+func Register(r gin.IRoutes, svc TransactionService, files FileStore) {
+	h := &TransactionHandler{svc: svc, files: files}
 	r.POST("/transactions", h.Create)
 	r.POST("/transfers", h.CreateTransfer)
 	r.GET("/transactions", h.List)

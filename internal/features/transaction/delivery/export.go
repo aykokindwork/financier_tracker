@@ -1,19 +1,23 @@
 package delivery
 
 import (
-	"fmt"
+	"context"
 	"io"
-	"net/http"
-	"os"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/aykokindwork/financier_tracker/internal/features/transaction/schema"
+	"github.com/aykokindwork/financier_tracker/internal/platform/storage/filestore"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
 )
 
-// Export сначала пишет весь файл на диск и только потом отдаёт. Поэтому медленное скачивание
+// FileStore хранит готовый файл, пока его не скачают. Сейчас это диск сервера. Для S3 нужна другая
+// реализация, которая в Send ответит ссылкой, а обработчик и сборка CSV не изменятся.
+type FileStore interface {
+	Save(ctx context.Context, userID int64, write func(io.Writer) error) (filestore.File, error)
+}
+
+// Export сначала собирает весь файл и только потом отдаёт. Поэтому медленное скачивание
 // не держит соединение с базой, а ошибка базы не превращается в обрезанный файл.
 func (h *TransactionHandler) Export(c *gin.Context) {
 	var q schema.ExportQuery
@@ -21,60 +25,17 @@ func (h *TransactionHandler) Export(c *gin.Context) {
 		return
 	}
 
-	release, err := h.exports.take(c.Request.Context(), httpx.UserID(c))
-	if err != nil {
-		_ = c.Error(err)
-		return
-	}
-	defer release()
-
-	f, err := tempFile()
+	ctx, userID := c.Request.Context(), httpx.UserID(c)
+	f, err := h.files.Save(ctx, userID, func(dst io.Writer) error {
+		return h.svc.Export(ctx, userID, q.Period, dst)
+	})
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
 	defer f.Close()
 
-	if err := h.svc.Export(c.Request.Context(), httpx.UserID(c), q.Period, f); err != nil {
+	if err := f.Send(c.Writer, c.Request, "transactions.csv", "text/csv; charset=utf-8"); err != nil {
 		_ = c.Error(err)
-		return
 	}
-
-	size, err := f.Seek(0, io.SeekCurrent)
-	if err == nil {
-		_, err = f.Seek(0, io.SeekStart)
-	}
-
-	if err != nil {
-		_ = c.Error(fmt.Errorf("export file: %w", err))
-		return
-	}
-
-	// Зависшее скачивание держало бы файл вечно. Следующих запросов срок не касается: Go снимает его сам.
-	deadline := time.Now().Add(h.exportSendLimit)
-	if err := http.NewResponseController(c.Writer).SetWriteDeadline(deadline); err != nil {
-		_ = c.Error(fmt.Errorf("export deadline: %w", err))
-		return
-	}
-
-	c.DataFromReader(http.StatusOK, size, "text/csv; charset=utf-8", f, map[string]string{
-		"Content-Disposition": `attachment; filename="transactions.csv"`,
-		"Cache-Control":       "no-store",
-	})
-}
-
-// tempFile создаёт файл и сразу убирает его имя из папки. Открытым он работает как обычно,
-// а место освободится само, даже если приложение упадёт.
-func tempFile() (*os.File, error) {
-	f, err := os.CreateTemp("", "export-*.csv")
-	if err != nil {
-		return nil, fmt.Errorf("export file: %w", err)
-	}
-
-	if err := os.Remove(f.Name()); err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("export file: %w", err)
-	}
-
-	return f, nil
 }

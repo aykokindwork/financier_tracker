@@ -45,7 +45,8 @@ var (
 
 // Экспорт
 var (
-	ErrExportInProgress = New(KindTooManyRequests, "export_in_progress", "your previous export is still running, try again later")
+	ErrExportInProgress = New(KindTooManyRequests, "export_in_progress", "your previous exports are still downloading, try again later")
+	ErrExportTooLarge   = New(KindInvalid, "export_too_large", "too many transactions for one file, choose a shorter period")
 	ErrExportBusy       = New(KindUnavailable, "export_busy", "too many exports right now, try again later")
 )
 

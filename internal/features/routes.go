@@ -32,6 +32,7 @@ type Handler struct {
 	Budgets        budgetdelivery.BudgetService
 	BudgetAlerts   budgetdelivery.AlertService
 	Transactions   transactiondelivery.TransactionService
+	ExportFiles    transactiondelivery.FileStore
 	Import         importerdelivery.ImportService
 	KaspiImport    importerdelivery.KaspiImportService
 	ImportMaxBytes int64
@@ -50,7 +51,7 @@ func Register(r *gin.Engine, h Handler) {
 	accountdelivery.Register(api, h.Accounts)
 	categorydelivery.Register(api, h.Categories)
 	budgetdelivery.Register(api, h.Budgets, h.BudgetAlerts)
-	transactiondelivery.Register(api, h.Transactions)
+	transactiondelivery.Register(api, h.Transactions, h.ExportFiles)
 	importerdelivery.Register(api, h.Import, h.KaspiImport, h.ImportMaxBytes)
 	reportdelivery.Register(api, h.Reports, h.Summary)
 	ratedelivery.Register(api, h.Rates)

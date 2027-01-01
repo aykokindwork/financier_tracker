@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -291,21 +292,19 @@ func (e *env) stall(t *testing.T, token string) io.Closer {
 	return r.Body
 }
 
-// Пять человек начали скачивать и замерли. Больше места на диске экспорт не займёт,
-// соединения с базой свободны, остальное приложение работает.
+// Пятнадцать человек начали скачивать и замерли. Остальным это не мешает: соединения с базой свободны,
+// шестнадцатый скачивает свой файл сразу.
 func TestExportDB_StalledDownloads(t *testing.T) {
 	e := newEnv(t)
 	const rows = 25000
-	var stalled []io.Closer
-	var users []user
-	for i := range 6 {
-		u := e.newUser(t, fmt.Sprintf("u%d@test.io", i))
-		e.fill(t, u, rows)
-		// Файл около 15 МБ: больше, чем помещается в буферы сети.
-		require.NoError(t, e.db.Exec("UPDATE transactions SET description = rpad(description, 500, 'x') WHERE account_id = ?", u.accountID).Error)
-		users = append(users, u)
-		if i < 5 {
-			stalled = append(stalled, e.stall(t, u.token))
+	users := make([]user, 16)
+	for i := range users {
+		users[i] = e.newUser(t, fmt.Sprintf("u%d@test.io", i))
+		e.fill(t, users[i], rows)
+		if i < 15 {
+			// Файл около 15 МБ: больше, чем помещается в буферы сети.
+			require.NoError(t, e.db.Exec("UPDATE transactions SET description = rpad(description, 500, 'x') WHERE account_id = ?", users[i].accountID).Error)
+			e.stall(t, users[i].token)
 		}
 	}
 
@@ -313,58 +312,61 @@ func TestExportDB_StalledDownloads(t *testing.T) {
 	require.NoError(t, e.db.Raw(`SELECT query FROM pg_stat_activity WHERE datname = current_database()
 		AND backend_type = 'client backend' AND pid <> pg_backend_pid() AND state <> 'idle'`).Scan(&busy).Error)
 	require.Empty(t, busy, "скачивание держит соединение с базой")
-	for _, u := range users {
-		e.requireAlive(t, true, u.token)
-	}
+	require.Len(t, e.export(t, users[15].token, ""), rows)
 
-	again := e.call(t, "GET", "/transactions/export", users[0].token, nil, nil)
-	e.requireCode(t, again, http.StatusTooManyRequests, "export_in_progress")
-	require.Equal(t, "10", again.header.Get("Retry-After"))
-	e.requireCode(t, e.call(t, "GET", "/transactions/export", users[5].token, nil, nil), http.StatusServiceUnavailable, "export_busy")
+	first := users[0] // одно скачивание у него уже висит
+	second, _ := e.stall(t, first.token), e.stall(t, first.token)
+	r := e.call(t, "GET", "/transactions/export", first.token, nil, nil)
+	e.requireCode(t, r, http.StatusTooManyRequests, "export_in_progress")
+	require.Equal(t, "10", r.header.Get("Retry-After"))
+	e.requireAlive(t, true, first.token)
 
-	_ = stalled[0].Close() // один закрыл вкладку: место освободилось
-	require.Len(t, e.export(t, users[5].token, ""), rows)
-	require.Len(t, e.export(t, users[0].token, ""), rows)
+	_ = second.Close() // закрыл вкладку, место вернулось
+	require.Eventually(t, func() bool {
+		r, err := e.doRequest("GET", "/transactions/export", first.token, nil, nil)
+		return err == nil && r.status == http.StatusOK
+	}, 10*time.Second, 200*time.Millisecond)
 }
 
-// Двадцать человек нажали «скачать» вместе: лишним отказали, остальные получили целые файлы, места вернулись.
+// Двадцать человек нажали «скачать» по три раза вместе: каждый получил все свои файлы целыми.
 func TestExportDB_ConcurrentUsers(t *testing.T) {
 	e := newEnv(t)
+	const rows = 2000
+	var wg sync.WaitGroup
 	users := make([]user, 20)
 	for i := range users {
 		users[i] = e.newUser(t, fmt.Sprintf("many%d@test.io", i))
+		e.fill(t, users[i], rows)
 	}
 
-	for range 3 {
-		var wg sync.WaitGroup
-		errs := make(chan error, 2*len(users))
-		for _, u := range users {
-			for range 2 {
-				wg.Go(func() {
-					r, err := e.doRequest("GET", "/transactions/export", u.token, nil, nil)
-					if err == nil && r.status == http.StatusOK {
-						_, err = parseExport(r)
-					}
-
-					if err == nil && r.status != http.StatusOK && r.status != http.StatusTooManyRequests && r.status != http.StatusServiceUnavailable {
-						err = fmt.Errorf("%d %s", r.status, r.body)
-					}
-
-					if err != nil {
-						errs <- err
-					}
-				})
-			}
-		}
-
-		wg.Wait()
-		close(errs)
-		for err := range errs {
-			t.Error(err)
-		}
-	}
-
+	errs := make(chan error, 3*len(users))
 	for _, u := range users {
-		require.Empty(t, e.export(t, u.token, ""))
+		for range 3 {
+			wg.Go(func() {
+				r, err := e.doRequest("GET", "/transactions/export", u.token, nil, nil)
+				if err == nil && r.status != http.StatusOK {
+					err = fmt.Errorf("%d %s", r.status, r.body)
+				}
+
+				var got [][]string
+				if err == nil {
+					got, err = parseExport(r)
+				}
+
+				if err == nil && len(got) != rows {
+					err = fmt.Errorf("строк %d", len(got))
+				}
+
+				if err != nil {
+					errs <- err
+				}
+			})
+		}
+	}
+
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
 	}
 }
