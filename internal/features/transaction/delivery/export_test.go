@@ -18,9 +18,11 @@ import (
 
 type csvService struct{ TransactionService }
 
-func (csvService) Export(_ context.Context, _ int64, _ model.Period, dst io.Writer) error {
-	_, err := io.WriteString(dst, "a;b")
-	return err
+func (csvService) Export(context.Context, int64, model.ExportQuery) (func(io.Writer) error, error) {
+	return func(dst io.Writer) error {
+		_, err := io.WriteString(dst, "a;b")
+		return err
+	}, nil
 }
 
 // linkStore ведёт себя как внешнее хранилище: файл у себя, клиенту ссылка.

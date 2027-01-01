@@ -50,6 +50,17 @@ func (t RateTable) Unit(day, code string) (value *big.Rat, ok bool) {
 	return value, ok
 }
 
+// Cross возвращает, сколько to стоит одна единица from. ok=false: одной из валют в этот день нет.
+func (t RateTable) Cross(day, from, to string) (rate *big.Rat, ok bool) {
+	f, okFrom := t.Unit(day, from)
+	u, okTo := t.Unit(day, to)
+	if !okFrom || !okTo {
+		return nil, false
+	}
+
+	return new(big.Rat).Quo(f, u), true
+}
+
 // Nearest возвращает day, а если курсов на него нет, ближайший из RateLookback дней до него.
 func (t RateTable) Nearest(day time.Time) (found string, ok bool) {
 	for i := range RateLookback + 1 {

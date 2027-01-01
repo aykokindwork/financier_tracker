@@ -54,13 +54,8 @@ func (q *SummaryQuery) parsePeriod() error {
 		return err
 	}
 
-	// Без предела один запрос за сто лет потребовал бы больше тысячи месяцев курсов.
-	if end.After(start.AddDate(1, 0, 0)) {
-		return apperr.ErrPeriodTooLong
-	}
-
 	q.Start, q.End = *start, *end
-	return nil
+	return httpx.CheckYear(q.Start, q.End)
 }
 
 type SummaryResponse struct {

@@ -168,6 +168,7 @@ func run() error {
 
 	reportRepo := reportrepository.NewReportRepository(gdb)
 	ratesClient := rates.New(cfg.RatesURL, 2*time.Second)
+	rateBooks := rates.NewBooks(rates.NewCache(ctx, ratesClient, cfg.RatesTTL))
 
 	alertSvc := budgetservice.NewAlertService(budgetrepository.NewAlertRepository(gdb))
 	features.Register(engine, features.Handler{
@@ -177,13 +178,13 @@ func run() error {
 		Categories:     categoryservice.NewCategoryService(categoryRepo),
 		Budgets:        budgetservice.NewBudgetService(budgetrepository.NewBudgetRepository(gdb), categoryRepo),
 		BudgetAlerts:   alertSvc,
-		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo),
+		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo, rateBooks),
 		ExportFiles:    filestore.NewDisk(filestore.DefaultLimits()),
 		Import:         importerservice.NewImportService(txRepo, accountRepo, categoryRepo, 500, cfg.ImportWorkers),
 		KaspiImport:    importerservice.NewKaspiImportService(txRepo, accountRepo, categoryRepo, ruleRepo, 500, cfg.ImportWorkers),
 		ImportMaxBytes: cfg.ImportMaxBytes,
 		Reports:        reportservice.NewReportService(reportRepo),
-		Summary:        reportservice.NewSummaryService(reportRepo, rates.NewCache(ctx, ratesClient, cfg.RatesTTL)),
+		Summary:        reportservice.NewSummaryService(reportRepo, rateBooks),
 		Rates:          ratesClient,
 	})
 	srv := &http.Server{

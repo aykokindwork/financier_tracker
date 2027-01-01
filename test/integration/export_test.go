@@ -34,8 +34,10 @@ func (e *env) export(t *testing.T, token, query string) [][]string {
 	return rows
 }
 
-func parseExport(r resp) ([][]string, error) {
-	body, ok := bytes.CutPrefix(r.body, []byte("\ufeff"+exportHeader+"\r\n"))
+func parseExport(r resp) ([][]string, error) { return parseExportAs(r, exportHeader) }
+
+func parseExportAs(r resp, header string) ([][]string, error) {
+	body, ok := bytes.CutPrefix(r.body, []byte("\ufeff"+header+"\r\n"))
 	if !ok {
 		return nil, fmt.Errorf("нет метки или заголовка: %.100q", r.body)
 	}
@@ -46,7 +48,7 @@ func parseExport(r resp) ([][]string, error) {
 
 	in := csv.NewReader(bytes.NewReader(body))
 	in.Comma = ';'
-	in.FieldsPerRecord = 8
+	in.FieldsPerRecord = strings.Count(header, ";") + 1
 	return in.ReadAll()
 }
 

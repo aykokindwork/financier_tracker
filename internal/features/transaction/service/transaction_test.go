@@ -23,7 +23,7 @@ func newTxService() (*TransactionService, *fakeTxRepo) {
 		2: {ID: 2, UserID: owner, Kind: categorymodel.CategoryKindIncome},
 		3: {ID: 3, UserID: 99, Kind: categorymodel.CategoryKindExpense}, // чужая
 	}
-	return NewTransactionService(repo, accounts, cats), repo
+	return NewTransactionService(repo, accounts, cats, nil), repo
 }
 
 func TestTransactionCreate_RejectsNonPositiveAmount(t *testing.T) {
@@ -138,7 +138,7 @@ func TestTransactionList_ClampsLimit(t *testing.T) {
 
 func TestUpdate_AmountAndTime(t *testing.T) {
 	repo := &fakeTxRepo{}
-	s := NewTransactionService(repo, fakeAccounts{}, fakeCategories{})
+	s := NewTransactionService(repo, fakeAccounts{}, fakeCategories{}, nil)
 	for _, amount := range []int64{0, -5} {
 		_, err := s.Update(ctx, 1, 1, model.TransactionPatch{Amount: &amount}, false)
 		require.ErrorIs(t, err, apperr.ErrInvalidAmount)

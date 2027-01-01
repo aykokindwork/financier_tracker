@@ -2,6 +2,7 @@ package csvfile
 
 import (
 	"math"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -39,4 +40,17 @@ func TestFormatAmount(t *testing.T) {
 	} {
 		require.Equal(t, want, FormatAmount(in))
 	}
+}
+
+func TestFormatRate(t *testing.T) {
+	for in, want := range map[string]string{
+		"1": "1", "500": "500", "510.25": "510,25", "0.0374": "0,0374", "1/3": "0,333333333333", "100.5": "100,5",
+	} {
+		r, ok := new(big.Rat).SetString(in)
+		require.True(t, ok)
+		require.Equal(t, want, FormatRate(r))
+	}
+
+	require.Equal(t, "0,01", FormatNumber(big.NewRat(1, 200), 2)) // ровно половина: вверх
+	require.Equal(t, "1000000,00", FormatNumber(big.NewRat(1000000, 1), 2))
 }
