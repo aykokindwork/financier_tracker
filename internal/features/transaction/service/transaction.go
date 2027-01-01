@@ -21,6 +21,7 @@ type TransactionRepo interface {
 	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
 	Update(ctx context.Context, userID, id int64, p model.TransactionPatch, remember *categorymodel.RuleKey) (model.Transaction, error)
 	Delete(ctx context.Context, userID, id int64) error
+	Export(ctx context.Context, userID int64, p model.Period, write func(model.ExportRow) error) error
 }
 
 type AccountReader interface {

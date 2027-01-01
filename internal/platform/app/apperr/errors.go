@@ -31,6 +31,7 @@ var (
 // Transactions
 var (
 	ErrInvalidAmount     = New(KindInvalid, "invalid_amount", "amount must be greater than zero")
+	ErrInvalidDay        = New(KindInvalid, "invalid_day", "from and to must be dates like 2027-01-31")
 	ErrInvalidPeriod     = New(KindInvalid, "invalid_period", "from must not be after to")
 	ErrAccountNotFound   = New(KindNotFound, "account_not_found", "account not found")
 	ErrCategoryNotFound  = New(KindNotFound, "category_not_found", "category not found")

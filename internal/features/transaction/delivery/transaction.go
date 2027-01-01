@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"io"
 	"net/http"
 
 	"github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
@@ -17,6 +18,7 @@ type TransactionService interface {
 	List(ctx context.Context, userID int64, f model.TransactionFilter) ([]model.Transaction, error)
 	Update(ctx context.Context, userID, id int64, p model.TransactionPatch, remember bool) (model.Transaction, error)
 	Delete(ctx context.Context, userID, id int64) error
+	Export(ctx context.Context, userID int64, p model.Period, dst io.Writer) error
 }
 
 type TransactionHandler struct {
@@ -194,6 +196,7 @@ func Register(r gin.IRoutes, svc TransactionService) {
 	r.POST("/transactions", h.Create)
 	r.POST("/transfers", h.CreateTransfer)
 	r.GET("/transactions", h.List)
+	r.GET("/transactions/export", h.Export)
 	r.GET("/transactions/:id", h.Get)
 	r.PATCH("/transactions/:id", h.Update)
 	r.DELETE("/transactions/:id", h.Delete)

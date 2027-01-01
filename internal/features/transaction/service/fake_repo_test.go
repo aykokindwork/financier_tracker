@@ -83,3 +83,7 @@ func (f fakeCategories) GetByID(_ context.Context, userID, id int64) (categorymo
 
 	return c, nil
 }
+
+func (f *fakeTxRepo) Export(context.Context, int64, model.Period, func(model.ExportRow) error) error {
+	return nil
+}
