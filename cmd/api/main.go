@@ -36,6 +36,7 @@ import (
 	"github.com/aykokindwork/financier_tracker/internal/platform/brokers/kafkax"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/logx"
 	"github.com/aykokindwork/financier_tracker/internal/platform/observability/tracing"
+	"github.com/aykokindwork/financier_tracker/internal/platform/storage/filestore"
 	"github.com/aykokindwork/financier_tracker/internal/platform/storage/mongox"
 	"github.com/aykokindwork/financier_tracker/internal/platform/storage/postgres"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/audit"
@@ -177,6 +178,7 @@ func run() error {
 		Budgets:        budgetservice.NewBudgetService(budgetrepository.NewBudgetRepository(gdb), categoryRepo),
 		BudgetAlerts:   alertSvc,
 		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo),
+		ExportFiles:    filestore.NewDisk(filestore.DefaultLimits()),
 		Import:         importerservice.NewImportService(txRepo, accountRepo, categoryRepo, 500, cfg.ImportWorkers),
 		KaspiImport:    importerservice.NewKaspiImportService(txRepo, accountRepo, categoryRepo, ruleRepo, 500, cfg.ImportWorkers),
 		ImportMaxBytes: cfg.ImportMaxBytes,

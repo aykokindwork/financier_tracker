@@ -31,6 +31,7 @@ var (
 // Transactions
 var (
 	ErrInvalidAmount     = New(KindInvalid, "invalid_amount", "amount must be greater than zero")
+	ErrInvalidDay        = New(KindInvalid, "invalid_day", "from and to must be dates like 2027-01-31")
 	ErrInvalidPeriod     = New(KindInvalid, "invalid_period", "from must not be after to")
 	ErrAccountNotFound   = New(KindNotFound, "account_not_found", "account not found")
 	ErrCategoryNotFound  = New(KindNotFound, "category_not_found", "category not found")
@@ -40,6 +41,13 @@ var (
 	ErrTransferCurrency  = New(KindInvalid, "transfer_currency_mismatch", "both accounts must have the same currency")
 	ErrRememberCategory  = New(KindInvalid, "remember_without_category", "remember requires category_id")
 	ErrNothingToRemember = New(KindInvalid, "nothing_to_remember", "transaction has no description, remember is not possible")
+)
+
+// Экспорт
+var (
+	ErrExportInProgress = New(KindTooManyRequests, "export_in_progress", "your previous exports are still downloading, try again later")
+	ErrExportTooLarge   = New(KindInvalid, "export_too_large", "too many transactions for one file, choose a shorter period")
+	ErrExportBusy       = New(KindUnavailable, "export_busy", "too many exports right now, try again later")
 )
 
 // Budgets
