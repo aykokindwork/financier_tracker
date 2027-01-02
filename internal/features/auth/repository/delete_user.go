@@ -28,7 +28,17 @@ var deleteUserData = []string{
 //
 // Порядок блокировок один для всех: пользователь, потом его счета и категории. Кто пишет операции,
 // тоже начинает с пользователя (holdUser), иначе удаление и запись ждали бы друг друга (deadlock).
+//
+// Сессии закрываем заранее, отдельной транзакцией. Postgres пропускает FOR KEY SHARE мимо ожидающего
+// FOR UPDATE, и непрерывный поток запросов не дал бы удалить аккаунт никогда. Без сессии новые запросы
+// получают 401. Если само удаление потом не удастся, нужно будет войти заново и повторить.
 func (r *UserRepository) DeleteUser(ctx context.Context, u model.User) error {
+	err := r.db.WithContext(ctx).Exec(`DELETE FROM sessions s USING users u
+		WHERE s.user_id = u.id AND u.id = ? AND u.password_hash = ?`, u.ID, u.PasswordHash).Error
+	if err != nil {
+		return err
+	}
+
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Ждём запросы, которые уже пишут данные этого пользователя, и не пускаем новые.
 		res := tx.Exec("SELECT 1 FROM users WHERE id = ? AND password_hash = ? FOR UPDATE", u.ID, u.PasswordHash)
