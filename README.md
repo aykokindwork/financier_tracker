@@ -29,6 +29,13 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
     make openapi          # собрать заново после изменения обработчика или схемы
     make openapi-check    # файл соответствует комментариям, то же проверяет CI
 
+После `make up` описание открывается на http://localhost:8081/docs/, запросы можно выполнять прямо со страницы:
+1. `POST /auth/login`, скопировать `access_token`;
+2. кнопка **Authorize** вверху, вставить токен;
+3. у нужного запроса **Try it out**, затем **Execute**.
+
+Запросы меняют настоящие данные локальной базы. Страница живёт в отдельном контейнере `docs`, в приложение она не входит, с других компьютеров не открывается.
+
 Что следит за точностью:
 - интеграционные тесты сверяют с файлом каждый запрос и ответ (`test/integration/contract_test.go`);
 - маршрут без описания и несуществующий код ошибки находит `internal/features/openapi_test.go`;
@@ -202,8 +209,8 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 `GET /transactions?limit=50` возвращает заголовок `X-Next-Cursor`, если страница полная.
 Следующая страница: `?limit=50&cursor=<значение>`. `cursor` и `offset` вместе нельзя.
 
-`GET /reports/categories?from=...&to=...` отдаёт суммы по категориям и валютам,
-даты в RFC3339, обе необязательны.
+`GET /reports/categories?from=2026-12-01&to=2026-12-31` отдаёт суммы по категориям и валютам,
+`from` и `to` это день (`2026-12-31`, входит целиком, по UTC) или точное время RFC3339, обе необязательны. В истории операций так же.
 
 ## События и месячные суммы
 1. Операция и событие пишутся в одной транзакции (таблица `outbox_events`).
@@ -327,6 +334,7 @@ curl -X POST "localhost:8091/mode?status=500"   # или ?delay=5s
 |---|---|
 | Метрики | Prometheus и Grafana (`docker-compose.yml`, метрики API на `:2112`, `rates` на `:2113`) |
 | Трейсы | Jaeger, http://localhost:16686 |
+| Описание API (для разработки) | http://localhost:8081/docs/ |
 | Письма (для разработки) | Mailpit, http://localhost:8025 |
 | Логи | Kibana, http://localhost:5601, индексы `finance-logs-*` |
 
