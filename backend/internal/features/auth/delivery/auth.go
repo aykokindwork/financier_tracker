@@ -6,6 +6,7 @@ import (
 
 	"github.com/aykokindwork/financier_tracker/internal/features/auth/model"
 	"github.com/aykokindwork/financier_tracker/internal/features/auth/schema"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
 	"github.com/gin-gonic/gin"
 )
@@ -55,17 +56,20 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	})
 }
 
-// Login выдаёт токены.
+// Login выдаёт access-токен и ставит cookie с refresh-токеном.
 //
 //	@Summary	Вход
+//	@Description	Refresh-токен приходит в cookie `__Host-refresh_token`, коду на странице он недоступен.
 //	@ID	login
 //	@Tags	auth
 //	@Accept	json
 //	@Produce	json
 //	@Param	body	body	schema.LoginRequest	true	"Почта и пароль"
 //	@Success	200	{object}	schema.TokenResponse
+//	@Header	200	{string}	Set-Cookie	"__Host-refresh_token"
 //	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
 //	@Failure	401	{object}	httpx.ErrorResponse	"invalid_credentials"
+//	@Failure	403	{object}	httpx.ErrorResponse	"cross_origin"
 //	@Failure	429	{object}	httpx.ErrorResponse	"too_many_attempts"
 //	@Header	429	{integer}	Retry-After	"через сколько секунд повторить"
 //	@Router	/auth/login [post]
@@ -84,26 +88,26 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	sendTokens(c, tokens)
 }
 
-// Refresh меняет refresh-токен на новую пару.
+// Refresh меняет refresh-токен из cookie на новую пару.
 //
-//	@Summary	Новая пара токенов
-//	@Description	Каждый refresh-токен одноразовый: сохраните новый и больше не отправляйте старый.
+//	@Summary	Новый access-токен
+//	@Description	Тела нет: браузер сам отправит cookie `__Host-refresh_token` и сохранит новую.
 //	@ID	refresh
 //	@Tags	auth
-//	@Accept	json
 //	@Produce	json
-//	@Param	body	body	schema.RefreshRequest	true	"Последний полученный refresh-токен"
 //	@Success	200	{object}	schema.TokenResponse
-//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Header	200	{string}	Set-Cookie	"__Host-refresh_token"
 //	@Failure	401	{object}	httpx.ErrorResponse	"unauthorized, refresh_token_reused: войти заново"
+//	@Failure	403	{object}	httpx.ErrorResponse	"cross_origin"
 //	@Router	/auth/refresh [post]
 func (h *AuthHandler) Refresh(c *gin.Context) {
-	var req schema.RefreshRequest
-	if !httpx.BindJSON(c, &req) {
+	token, err := c.Request.Cookie(refreshCookie)
+	if err != nil {
+		_ = c.Error(apperr.ErrUnauthorized)
 		return
 	}
 
-	tokens, err := h.svc.Refresh(c.Request.Context(), req.RefreshToken)
+	tokens, err := h.svc.Refresh(c.Request.Context(), token.Value)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -114,7 +118,8 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 
 func sendTokens(c *gin.Context, t model.Tokens) {
 	c.Header("Cache-Control", "no-store") // токены не должны остаться в кэше браузера или прокси
-	c.JSON(http.StatusOK, schema.TokenResponse{AccessToken: t.Access, RefreshToken: t.Refresh})
+	setRefreshCookie(c, t.Refresh, t.RefreshTTL)
+	c.JSON(http.StatusOK, schema.TokenResponse{AccessToken: t.Access})
 }
 
 // Logout закрывает текущую сессию.
@@ -132,6 +137,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		return
 	}
 
+	clearRefreshCookie(c)
 	c.Status(http.StatusNoContent)
 }
 
@@ -194,6 +200,7 @@ func (h *AuthHandler) DeleteAccount(c *gin.Context) {
 		return
 	}
 
+	clearRefreshCookie(c)
 	c.Status(http.StatusNoContent)
 }
 
@@ -255,8 +262,9 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 func Register(r gin.IRoutes, svc AuthService) {
 	h := &AuthHandler{svc: svc}
 	r.POST("/auth/register", h.Register)
-	r.POST("/auth/login", h.Login)
-	r.POST("/auth/refresh", h.Refresh) // без access-токена: он к этому времени истёк
+	// Эти двое ставят cookie, поэтому чужим сайтам они недоступны.
+	r.POST("/auth/login", httpx.SameOrigin(), h.Login)
+	r.POST("/auth/refresh", httpx.SameOrigin(), h.Refresh) // без access-токена: он к этому времени истёк
 	r.POST("/auth/forgot-password", h.ForgotPassword)
 	r.POST("/auth/reset-password", h.ResetPassword)
 }

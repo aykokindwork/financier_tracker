@@ -17,20 +17,53 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type tokens struct {
-	Access  string `json:"access_token"`
-	Refresh string `json:"refresh_token"`
+type tokens struct{ Access, Refresh string }
+
+const refreshCookie = "__Host-refresh_token"
+
+// readTokens берёт access из тела, а refresh из cookie, как браузер.
+func readTokens(r resp) (tokens, error) {
+	var body struct {
+		Access string `json:"access_token"`
+	}
+	if err := json.Unmarshal(r.body, &body); err != nil {
+		return tokens{}, err
+	}
+
+	c, err := refreshCookieOf(r)
+	if err != nil {
+		return tokens{}, err
+	}
+
+	return tokens{Access: body.Access, Refresh: c.Value}, nil
+}
+
+func refreshCookieOf(r resp) (*http.Cookie, error) {
+	for _, c := range (&http.Response{Header: r.header}).Cookies() {
+		if c.Name == refreshCookie {
+			return c, nil
+		}
+	}
+
+	return nil, errors.New("в ответе нет cookie с refresh-токеном")
+}
+
+func mustTokens(t *testing.T, r resp) tokens {
+	t.Helper()
+	got, err := readTokens(r)
+	require.NoError(t, err)
+	return got
 }
 
 func (e *env) enter(t *testing.T, email, password string) tokens {
 	t.Helper()
 	r := e.call(t, "POST", "/auth/login", "", nil, map[string]any{"email": email, "password": password})
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
-	return decode[tokens](t, r.body)
+	return mustTokens(t, r)
 }
 
 func (e *env) tryRefresh(token string) (resp, error) {
-	return e.doRequest("POST", "/auth/refresh", "", nil, map[string]any{"refresh_token": token})
+	return e.doRequest("POST", "/auth/refresh", "", map[string]string{"Cookie": refreshCookie + "=" + token}, nil)
 }
 
 func (e *env) refresh(t *testing.T, token string) tokens {
@@ -38,7 +71,7 @@ func (e *env) refresh(t *testing.T, token string) tokens {
 	r, err := e.tryRefresh(token)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, r.status, string(r.body))
-	return decode[tokens](t, r.body)
+	return mustTokens(t, r)
 }
 
 func (e *env) refreshFails(t *testing.T, token, code string) {
@@ -182,9 +215,10 @@ func TestRefreshDB_BadTokens(t *testing.T) {
 		e.refreshFails(t, token, "unauthorized")
 	}
 
-	r, err := e.tryRefresh("")
-	require.NoError(t, err)
-	e.requireCode(t, r, 400, "invalid_request")
+	e.refreshFails(t, "", "unauthorized")
+	e.requireCode(t, e.call(t, "POST", "/auth/refresh", "", nil, nil), 401, "unauthorized") // cookie нет совсем
+	inBody := map[string]any{"refresh_token": good.Refresh}
+	e.requireCode(t, e.call(t, "POST", "/auth/refresh", "", nil, inBody), 401, "unauthorized")   // в теле не принимаем
 	e.requireCode(t, e.call(t, "GET", "/accounts", good.Refresh, nil, nil), 401, "unauthorized") // refresh не заменяет access
 	e.requireAlive(t, true, good.Access)
 	e.requireAlive(t, true, anya.token)
@@ -251,7 +285,7 @@ func TestRefreshDB_ConcurrentWithClose(t *testing.T) {
 		for _, r := range got {
 			require.Contains(t, []int{http.StatusOK, http.StatusUnauthorized}, r.status, string(r.body))
 			if r.status == http.StatusOK {
-				fresh := decode[tokens](t, r.body)
+				fresh := mustTokens(t, r)
 				e.requireAlive(t, false, fresh.Access)
 				e.refreshFails(t, fresh.Refresh, "unauthorized")
 			}
@@ -305,8 +339,8 @@ func (d *device) get(path string) error {
 			continue
 		}
 
-		var fresh tokens
-		if err := json.Unmarshal(r.body, &fresh); err != nil {
+		fresh, err := readTokens(r)
+		if err != nil {
 			return err
 		}
 

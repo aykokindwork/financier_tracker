@@ -12,6 +12,7 @@ var (
 	// Сессия уже закрыта, нужно войти заново.
 	ErrRefreshReused      = New(KindUnauthorized, "refresh_token_reused", "refresh token was already used, log in again")
 	ErrInvalidCredentials = New(KindUnauthorized, "invalid_credentials", "invalid credentials")
+	ErrCrossOrigin        = New(KindForbidden, "cross_origin", "request came from another site")
 	// 403, а не 401: сессия жива, выходить из аккаунта не нужно.
 	ErrWrongPassword   = New(KindForbidden, "wrong_password", "current password is wrong")
 	ErrPasswordTooLong = New(KindInvalid, "password_too_long", "password must be at most 72 bytes")

@@ -723,18 +723,6 @@
         ],
         "type": "object"
       },
-      "RefreshRequest": {
-        "properties": {
-          "refresh_token": {
-            "maxLength": 1000,
-            "type": "string"
-          }
-        },
-        "required": [
-          "refresh_token"
-        ],
-        "type": "object"
-      },
       "RegisterRequest": {
         "properties": {
           "email": {
@@ -1045,14 +1033,10 @@
         "properties": {
           "access_token": {
             "type": "string"
-          },
-          "refresh_token": {
-            "type": "string"
           }
         },
         "required": [
-          "access_token",
-          "refresh_token"
+          "access_token"
         ],
         "type": "object"
       },
@@ -1849,6 +1833,7 @@
     },
     "/auth/login": {
       "post": {
+        "description": "Refresh-токен приходит в cookie `__Host-refresh_token`, коду на странице он недоступен.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -1870,7 +1855,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "description": "__Host-refresh_token",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -1891,6 +1884,16 @@
               }
             },
             "description": "invalid_credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "cross_origin"
           },
           "429": {
             "content": {
@@ -2057,19 +2060,8 @@
     },
     "/auth/refresh": {
       "post": {
-        "description": "Каждый refresh-токен одноразовый: сохраните новый и больше не отправляйте старый.",
+        "description": "Тела нет: браузер сам отправит cookie `__Host-refresh_token` и сохранит новую.",
         "operationId": "refresh",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshRequest"
-              }
-            }
-          },
-          "description": "Последний полученный refresh-токен",
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
@@ -2079,17 +2071,15 @@
                 }
               }
             },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "description": "__Host-refresh_token",
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "type": "string"
                 }
               }
-            },
-            "description": "invalid_request"
+            }
           },
           "401": {
             "content": {
@@ -2100,6 +2090,16 @@
               }
             },
             "description": "unauthorized, refresh_token_reused: войти заново"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "cross_origin"
           },
           "500": {
             "content": {
@@ -2112,7 +2112,7 @@
             "description": "internal"
           }
         },
-        "summary": "Новая пара токенов",
+        "summary": "Новый access-токен",
         "tags": [
           "auth"
         ]

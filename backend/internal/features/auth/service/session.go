@@ -33,7 +33,7 @@ func (s *AuthService) tokens(userID int64, sessionID, refreshSecret string, now 
 		ExpiresAt: jwt.NewNumericDate(now.Add(s.accessTTL)),
 	}
 	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
-	return model.Tokens{Access: access, Refresh: sessionID + "." + refreshSecret}, err
+	return model.Tokens{Access: access, Refresh: sessionID + "." + refreshSecret, RefreshTTL: s.refreshTTL}, err
 }
 
 // Authenticate проверяет подпись и срок токена, потом что сессию не закрыли.
