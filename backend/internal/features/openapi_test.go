@@ -13,7 +13,7 @@ import (
 
 func loadOpenAPI(t *testing.T) *openapi3.T {
 	t.Helper()
-	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.json")
+	doc, err := openapi3.NewLoader().LoadFromFile("../../../api/openapi.json")
 	require.NoError(t, err)
 	require.NoError(t, doc.Validate(t.Context()))
 	return doc
