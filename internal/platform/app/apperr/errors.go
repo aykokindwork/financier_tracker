@@ -32,6 +32,7 @@ var (
 var (
 	ErrInvalidAmount        = New(KindInvalid, "invalid_amount", "amount must be greater than zero")
 	ErrInvalidDay           = New(KindInvalid, "invalid_day", "from and to must be dates like 2027-01-31")
+	ErrInvalidMoment        = New(KindInvalid, "invalid_request", "from and to must be a day (YYYY-MM-DD) or a time (RFC3339)")
 	ErrInvalidPeriod        = New(KindInvalid, "invalid_period", "from must not be after to")
 	ErrPeriodRequired       = New(KindInvalid, "period_required", "send either month or both from and to")
 	ErrExportPeriodRequired = New(KindInvalid, "period_required", "with currency both from and to are required")

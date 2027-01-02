@@ -3,20 +3,19 @@ package schema
 import (
 	"time"
 
-	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
 )
 
 type ReportQuery struct {
-	From *time.Time `form:"from"`
-	To   *time.Time `form:"to"`
+	From  string     `form:"from"`
+	To    string     `form:"to"`
+	Start *time.Time `form:"-"`
+	End   *time.Time `form:"-"`
 }
 
-func (q *ReportQuery) Validate() error {
-	if q.From != nil && q.To != nil && q.From.After(*q.To) {
-		return apperr.ErrInvalidPeriod
-	}
-
-	return nil
+func (q *ReportQuery) Validate() (err error) {
+	q.Start, q.End, err = httpx.ParseMoments(q.From, q.To)
+	return err
 }
 
 type MonthlyReportQuery struct {

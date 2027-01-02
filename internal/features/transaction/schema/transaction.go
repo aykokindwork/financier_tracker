@@ -8,6 +8,7 @@ import (
 
 	"github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
 )
 
 // CreateTransactionRequest: тег validate читает только описание API. Сумму проверяет сервис, у него своя ошибка invalid_amount.
@@ -55,17 +56,19 @@ func (r *UpdateTransactionRequest) Validate() error {
 type ListTransactionsQuery struct {
 	AccountID  *int64        `form:"account_id"  binding:"omitempty,gt=0"`
 	CategoryID *int64        `form:"category_id" binding:"omitempty,gt=0"`
-	From       *time.Time    `form:"from"` // RFC3339
-	To         *time.Time    `form:"to"`   // RFC3339, включительно
+	From       string        `form:"from"` // день или RFC3339
+	To         string        `form:"to"`   // день или RFC3339, включительно
 	Limit      int           `form:"limit"  binding:"omitempty,gte=1,lte=200"`
 	Offset     int           `form:"offset" binding:"omitempty,gte=0"`
 	Cursor     string        `form:"cursor"`
 	After      *model.Cursor `form:"-"`
+	Start      *time.Time    `form:"-"`
+	End        *time.Time    `form:"-"`
 }
 
-func (q *ListTransactionsQuery) Validate() error {
-	if q.From != nil && q.To != nil && q.From.After(*q.To) {
-		return apperr.ErrInvalidPeriod
+func (q *ListTransactionsQuery) Validate() (err error) {
+	if q.Start, q.End, err = httpx.ParseMoments(q.From, q.To); err != nil {
+		return err
 	}
 
 	if q.Cursor != "" {

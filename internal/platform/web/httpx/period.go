@@ -30,6 +30,43 @@ func ParsePeriod(from, to string) (start, end *time.Time, err error) {
 	return start, &next, nil
 }
 
+// ParseMoments разбирает границы, где можно прислать и день YYYY-MM-DD (по UTC), и точное время RFC3339.
+// Обе входят в период: день в to значит «до конца этого дня». Пустая граница даёт nil.
+func ParseMoments(from, to string) (start, end *time.Time, err error) {
+	if start, _, err = parseMoment(from); err != nil {
+		return nil, nil, err
+	}
+
+	end, isDay, err := parseMoment(to)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if isDay {
+		last := end.AddDate(0, 0, 1).Add(-time.Microsecond) // точнее микросекунды база не хранит
+		end = &last
+	}
+
+	if start != nil && end != nil && start.After(*end) {
+		return nil, nil, apperr.ErrInvalidPeriod
+	}
+
+	return start, end, nil
+}
+
+func parseMoment(s string) (t *time.Time, isDay bool, err error) {
+	if day, err := parseDay(s); err == nil {
+		return day, day != nil, nil
+	}
+
+	moment, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return nil, false, apperr.ErrInvalidMoment
+	}
+
+	return &moment, false, nil
+}
+
 // CheckYear: периоду с курсами нужен предел. За сто лет понадобилось бы больше тысячи месяцев курсов.
 func CheckYear(start, end time.Time) error {
 	if end.After(start.AddDate(1, 0, 0)) {

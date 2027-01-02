@@ -27,8 +27,8 @@ type ReportHandler struct {
 //	@ID	reportByCategory
 //	@Tags	reports
 //	@Produce	json
-//	@Param	from	query	string	false	"С этого момента"	format(date-time)
-//	@Param	to	query	string	false	"По этот момент включительно"	format(date-time)
+//	@Param	from	query	string	false	"С этого дня (2026-12-01) или точного времени (RFC3339)"
+//	@Param	to	query	string	false	"По этот день или точное время включительно. Дни по UTC"
 //	@Success	200	{array}	schema.CategoryTotalResponse
 //	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_period"
 //	@Security	Bearer
@@ -40,8 +40,8 @@ func (h *ReportHandler) ByCategory(c *gin.Context) {
 	}
 
 	rows, err := h.svc.ByCategory(c.Request.Context(), httpx.UserID(c), model.ReportFilter{
-		From: q.From,
-		To:   q.To,
+		From: q.Start,
+		To:   q.End,
 	})
 	if err != nil {
 		_ = c.Error(err)

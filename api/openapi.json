@@ -2942,20 +2942,18 @@
         "operationId": "reportByCategory",
         "parameters": [
           {
-            "description": "С этого момента",
+            "description": "С этого дня (2026-12-01) или точного времени (RFC3339)",
             "in": "query",
             "name": "from",
             "schema": {
-              "format": "date-time",
               "type": "string"
             }
           },
           {
-            "description": "По этот момент включительно",
+            "description": "По этот день или точное время включительно. Дни по UTC",
             "in": "query",
             "name": "to",
             "schema": {
-              "format": "date-time",
               "type": "string"
             }
           }
@@ -3218,20 +3216,18 @@
             }
           },
           {
-            "description": "С этого момента",
+            "description": "С этого дня (2026-12-01) или точного времени (RFC3339)",
             "in": "query",
             "name": "from",
             "schema": {
-              "format": "date-time",
               "type": "string"
             }
           },
           {
-            "description": "По этот момент включительно",
+            "description": "По этот день или точное время включительно. Дни по UTC",
             "in": "query",
             "name": "to",
             "schema": {
-              "format": "date-time",
               "type": "string"
             }
           },

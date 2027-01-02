@@ -233,8 +233,8 @@ func (h *TransactionHandler) Delete(c *gin.Context) {
 //	@Produce	json
 //	@Param	account_id	query	int	false	"Только этот счёт, вместе с переводами на него"	minimum(1)
 //	@Param	category_id	query	int	false	"Только эта категория"	minimum(1)
-//	@Param	from	query	string	false	"С этого момента"	format(date-time)
-//	@Param	to	query	string	false	"По этот момент включительно"	format(date-time)
+//	@Param	from	query	string	false	"С этого дня (2026-12-01) или точного времени (RFC3339)"
+//	@Param	to	query	string	false	"По этот день или точное время включительно. Дни по UTC"
 //	@Param	limit	query	int	false	"Сколько вернуть"	minimum(1)	maximum(200)	default(50)
 //	@Param	offset	query	int	false	"Сколько пропустить. Для длинной истории лучше cursor"	minimum(0)
 //	@Param	cursor	query	string	false	"Значение X-Next-Cursor из прошлого ответа"
@@ -257,8 +257,8 @@ func (h *TransactionHandler) List(c *gin.Context) {
 	list, err := h.svc.List(c.Request.Context(), httpx.UserID(c), model.TransactionFilter{
 		AccountID:  q.AccountID,
 		CategoryID: q.CategoryID,
-		From:       q.From,
-		To:         q.To,
+		From:       q.Start,
+		To:         q.End,
 		Limit:      limit,
 		Offset:     q.Offset,
 		After:      q.After,
