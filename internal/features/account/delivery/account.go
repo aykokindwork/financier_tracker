@@ -35,6 +35,19 @@ func toAccountResponse(a model.AccountBalance) schema.AccountResponse {
 	}
 }
 
+// Create создаёт счёт.
+//
+//	@Summary	Создать счёт
+//	@ID	createAccount
+//	@Tags	accounts
+//	@Accept	json
+//	@Produce	json
+//	@Param	body	body	schema.CreateAccountRequest	true	"Название и валюта"
+//	@Success	201	{object}	schema.AccountResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_name"
+//	@Failure	409	{object}	httpx.ErrorResponse	"already_exists"
+//	@Security	Bearer
+//	@Router	/accounts [post]
 func (h *AccountHandler) Create(c *gin.Context) {
 	var req schema.CreateAccountRequest
 	if !httpx.BindJSON(c, &req) {
@@ -50,6 +63,15 @@ func (h *AccountHandler) Create(c *gin.Context) {
 	c.JSON(http.StatusCreated, toAccountResponse(model.AccountBalance{Account: a})) // новый счёт пустой
 }
 
+// List возвращает счета.
+//
+//	@Summary	Счета с балансами
+//	@ID	listAccounts
+//	@Tags	accounts
+//	@Produce	json
+//	@Success	200	{array}	schema.AccountResponse
+//	@Security	Bearer
+//	@Router	/accounts [get]
 func (h *AccountHandler) List(c *gin.Context) {
 	list, err := h.svc.List(c.Request.Context(), httpx.UserID(c))
 	if err != nil {
@@ -65,6 +87,18 @@ func (h *AccountHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// Get возвращает один счёт.
+//
+//	@Summary	Один счёт
+//	@ID	getAccount
+//	@Tags	accounts
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер счёта"	minimum(1)
+//	@Success	200	{object}	schema.AccountResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Security	Bearer
+//	@Router	/accounts/{id} [get]
 func (h *AccountHandler) Get(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
@@ -81,6 +115,21 @@ func (h *AccountHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, toAccountResponse(a))
 }
 
+// SetOpening задаёт точку отсчёта.
+//
+//	@Summary	Задать остаток на конец дня
+//	@Description	Баланс считается от этого остатка: операции до конца этого дня на него не влияют.
+//	@ID	setAccountOpening
+//	@Tags	accounts
+//	@Accept	json
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер счёта"	minimum(1)
+//	@Param	body	body	schema.SetOpeningRequest	true	"Остаток и день"
+//	@Success	200	{object}	schema.AccountResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_opening_date"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Security	Bearer
+//	@Router	/accounts/{id}/opening [put]
 func (h *AccountHandler) SetOpening(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {
@@ -101,6 +150,21 @@ func (h *AccountHandler) SetOpening(c *gin.Context) {
 	c.JSON(http.StatusOK, toAccountResponse(a))
 }
 
+// Rename меняет название.
+//
+//	@Summary	Переименовать счёт
+//	@ID	renameAccount
+//	@Tags	accounts
+//	@Accept	json
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер счёта"	minimum(1)
+//	@Param	body	body	schema.RenameAccountRequest	true	"Новое название"
+//	@Success	200	{object}	schema.AccountResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_name"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Failure	409	{object}	httpx.ErrorResponse	"already_exists"
+//	@Security	Bearer
+//	@Router	/accounts/{id} [patch]
 func (h *AccountHandler) Rename(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {
@@ -121,6 +185,19 @@ func (h *AccountHandler) Rename(c *gin.Context) {
 	c.JSON(http.StatusOK, toAccountResponse(out))
 }
 
+// Delete удаляет счёт.
+//
+//	@Summary	Удалить пустой счёт
+//	@ID	removeAccount
+//	@Tags	accounts
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер счёта"	minimum(1)
+//	@Success	204
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Failure	409	{object}	httpx.ErrorResponse	"account_in_use"
+//	@Security	Bearer
+//	@Router	/accounts/{id} [delete]
 func (h *AccountHandler) Delete(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {

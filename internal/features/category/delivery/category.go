@@ -28,6 +28,19 @@ func toCategoryResponse(c model.Category) schema.CategoryResponse {
 	}
 }
 
+// Create создаёт категорию.
+//
+//	@Summary	Создать категорию
+//	@ID	createCategory
+//	@Tags	categories
+//	@Accept	json
+//	@Produce	json
+//	@Param	body	body	schema.CreateCategoryRequest	true	"Название и вид"
+//	@Success	201	{object}	schema.CategoryResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_name"
+//	@Failure	409	{object}	httpx.ErrorResponse	"already_exists"
+//	@Security	Bearer
+//	@Router	/categories [post]
 func (h *CategoryHandler) Create(c *gin.Context) {
 	var req schema.CreateCategoryRequest
 	if !httpx.BindJSON(c, &req) {
@@ -43,6 +56,15 @@ func (h *CategoryHandler) Create(c *gin.Context) {
 	c.JSON(http.StatusCreated, toCategoryResponse(cat))
 }
 
+// List возвращает категории.
+//
+//	@Summary	Категории
+//	@ID	listCategories
+//	@Tags	categories
+//	@Produce	json
+//	@Success	200	{array}	schema.CategoryResponse
+//	@Security	Bearer
+//	@Router	/categories [get]
 func (h *CategoryHandler) List(c *gin.Context) {
 	list, err := h.svc.List(c.Request.Context(), httpx.UserID(c))
 	if err != nil {
@@ -58,6 +80,21 @@ func (h *CategoryHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// Rename меняет название.
+//
+//	@Summary	Переименовать категорию
+//	@ID	renameCategory
+//	@Tags	categories
+//	@Accept	json
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер категории"	minimum(1)
+//	@Param	body	body	schema.RenameCategoryRequest	true	"Новое название"
+//	@Success	200	{object}	schema.CategoryResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_name"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Failure	409	{object}	httpx.ErrorResponse	"already_exists"
+//	@Security	Bearer
+//	@Router	/categories/{id} [patch]
 func (h *CategoryHandler) Rename(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {
@@ -78,6 +115,19 @@ func (h *CategoryHandler) Rename(c *gin.Context) {
 	c.JSON(http.StatusOK, toCategoryResponse(out))
 }
 
+// Delete удаляет категорию.
+//
+//	@Summary	Удалить пустую категорию
+//	@ID	removeCategory
+//	@Tags	categories
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер категории"	minimum(1)
+//	@Success	204
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Failure	409	{object}	httpx.ErrorResponse	"category_in_use"
+//	@Security	Bearer
+//	@Router	/categories/{id} [delete]
 func (h *CategoryHandler) Delete(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {

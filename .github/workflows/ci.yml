@@ -47,6 +47,8 @@ jobs:
           go-version-file: go.mod
       # Те же проверки, что и при локальной разработке: go vet и тесты с -race.
       - run: make check
+      # Описание API собрано из тех комментариев, что в коде.
+      - run: make openapi-check
 
   integration:
     name: integration

@@ -17,7 +17,7 @@ KAFKA_BIN = docker compose exec -T kafka /opt/kafka/bin
 KAFKA_ADDR = --bootstrap-server localhost:9092
 DLQ ?= transactions.events.dlq
 
-.PHONY: up down run rates rates-run rates-fake fake-bank kafka-topic dlq-list dlq-replay \
+.PHONY: up down run openapi openapi-check rates rates-run rates-fake fake-bank kafka-topic dlq-list dlq-replay \
 	migrate-new migrate-up migrate-down migrate-status \
 	lint vet test cover test-db test-integration test-stress check check-all \
 	gen-csv seed explain
@@ -86,6 +86,18 @@ migrate-down:
 
 migrate-status:
 	goose -dir $(MIGRATIONS_DIR) postgres "$(DB_DSN)" status
+
+# --- OpenAPI ---
+# Собирает api/openapi.json из комментариев над обработчиками.
+SWAG := go run github.com/swaggo/swag/v2/cmd/swag@v2.0.0-rc6
+openapi:
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	$(SWAG) init --quiet --v3.1 --parseInternal --outputTypes json -g routes.go -d internal/features,internal/platform/web/httpx -o "$$tmp" && \
+	go run ./scripts/openapi "$$tmp/swagger.json" api/openapi.json
+
+# Файл должен совпадать с комментариями: забыли make openapi, и CI не пройдёт.
+openapi-check: openapi
+	git diff --exit-code api/openapi.json
 
 # --- Checks & Tests ---
 # установка: https://golangci-lint.run/docs/welcome/install/

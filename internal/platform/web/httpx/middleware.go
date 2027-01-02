@@ -75,6 +75,17 @@ var statusByKind = map[apperr.Kind]int{
 	apperr.KindTooManyRequests: http.StatusTooManyRequests,
 }
 
+// ErrorResponse это тело любой ошибки.
+type ErrorResponse struct {
+	Error ErrorBody `json:"error"`
+}
+
+// ErrorBody: по code решает программа, message это пояснение для разработчика.
+type ErrorBody struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 func ErrorHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
@@ -92,10 +103,7 @@ func ErrorHandler() gin.HandlerFunc {
 					c.Header("Retry-After", strconv.Itoa(int(math.Ceil(later.After.Seconds()))))
 				}
 
-				c.JSON(status, gin.H{"error": gin.H{
-					"code":    ae.Code,
-					"message": ae.Message,
-				}})
+				c.JSON(status, ErrorResponse{ErrorBody{Code: ae.Code, Message: ae.Message}})
 				return
 			}
 		}
@@ -105,10 +113,7 @@ func ErrorHandler() gin.HandlerFunc {
 		}
 
 		slog.ErrorContext(c.Request.Context(), "request failed", "err", err.Error())
-		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{
-			"code":    "internal",
-			"message": "internal error",
-		}})
+		c.JSON(http.StatusInternalServerError, ErrorResponse{ErrorBody{Code: "internal", Message: "internal error"}})
 	}
 }
 
