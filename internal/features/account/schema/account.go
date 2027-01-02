@@ -42,7 +42,7 @@ const dayLayout = "2006-01-02"
 // SetOpeningRequest: Amount указатель, потому что 0 это допустимая сумма. Минус тоже: бывает овердрафт.
 type SetOpeningRequest struct {
 	Amount *int64    `json:"amount" binding:"required"`
-	Date   string    `json:"date"   binding:"required,datetime=2006-01-02"`
+	Date   string    `json:"date"   binding:"required,datetime=2006-01-02" format:"date"`
 	Day    time.Time `json:"-"`
 }
 
@@ -53,8 +53,8 @@ func (r *SetOpeningRequest) Validate() (err error) {
 
 type OpeningResponse struct {
 	Amount int64  `json:"amount"`
-	Date   string `json:"date"`
-	Source string `json:"source"` // manual: ввёл человек, statement: взято из выписки
+	Date   string `json:"date" format:"date"`
+	Source string `json:"source" enums:"manual,statement"` // manual: ввёл человек, statement: взято из выписки
 }
 
 func NewOpening(a model.Account) *OpeningResponse {

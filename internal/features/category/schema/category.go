@@ -38,6 +38,6 @@ func (r *CreateCategoryRequest) Validate() error {
 type CategoryResponse struct {
 	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
-	Kind      string    `json:"kind"`
+	Kind      string    `json:"kind" enums:"income,expense"`
 	CreatedAt time.Time `json:"created_at"`
 }

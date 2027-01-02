@@ -83,7 +83,7 @@ func newEnvTTL(t *testing.T, accessTTL, refreshTTL time.Duration, mw ...gin.Hand
 	txRepo := transactionrepository.NewTransactionRepository(gdb)
 
 	monthRates := &testRates{}
-	engine := httpx.NewEngine(mw...)
+	engine := httpx.NewEngine(append(mw, contract(t))...)
 	features.Register(engine, features.Handler{
 		DB:             sqlDB,
 		Auth:           authservice.NewAuthService(authrepository.NewUserRepository(gdb), "integration-test-secret", accessTTL, refreshTTL),

@@ -24,6 +24,18 @@ type AuthService interface {
 
 type AuthHandler struct{ svc AuthService }
 
+// Register создаёт пользователя.
+//
+//	@Summary	Регистрация
+//	@ID	register
+//	@Tags	auth
+//	@Accept	json
+//	@Produce	json
+//	@Param	body	body	schema.RegisterRequest	true	"Почта и пароль"
+//	@Success	201	{object}	schema.UserResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, password_too_long"
+//	@Failure	409	{object}	httpx.ErrorResponse	"already_exists"
+//	@Router	/auth/register [post]
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req schema.RegisterRequest
 	if !httpx.BindJSON(c, &req) {
@@ -43,6 +55,20 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	})
 }
 
+// Login выдаёт токены.
+//
+//	@Summary	Вход
+//	@ID	login
+//	@Tags	auth
+//	@Accept	json
+//	@Produce	json
+//	@Param	body	body	schema.LoginRequest	true	"Почта и пароль"
+//	@Success	200	{object}	schema.TokenResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	401	{object}	httpx.ErrorResponse	"invalid_credentials"
+//	@Failure	429	{object}	httpx.ErrorResponse	"too_many_attempts"
+//	@Header	429	{integer}	Retry-After	"через сколько секунд повторить"
+//	@Router	/auth/login [post]
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req schema.LoginRequest
 	if !httpx.BindJSON(c, &req) {
@@ -58,6 +84,19 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	sendTokens(c, tokens)
 }
 
+// Refresh меняет refresh-токен на новую пару.
+//
+//	@Summary	Новая пара токенов
+//	@Description	Каждый refresh-токен одноразовый: сохраните новый и больше не отправляйте старый.
+//	@ID	refresh
+//	@Tags	auth
+//	@Accept	json
+//	@Produce	json
+//	@Param	body	body	schema.RefreshRequest	true	"Последний полученный refresh-токен"
+//	@Success	200	{object}	schema.TokenResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	401	{object}	httpx.ErrorResponse	"unauthorized, refresh_token_reused: войти заново"
+//	@Router	/auth/refresh [post]
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	var req schema.RefreshRequest
 	if !httpx.BindJSON(c, &req) {
@@ -78,6 +117,15 @@ func sendTokens(c *gin.Context, t model.Tokens) {
 	c.JSON(http.StatusOK, schema.TokenResponse{AccessToken: t.Access, RefreshToken: t.Refresh})
 }
 
+// Logout закрывает текущую сессию.
+//
+//	@Summary	Выход
+//	@ID	logout
+//	@Tags	auth
+//	@Produce	json
+//	@Success	204
+//	@Security	Bearer
+//	@Router	/auth/logout [post]
 func (h *AuthHandler) Logout(c *gin.Context) {
 	if err := h.svc.Logout(c.Request.Context(), httpx.SessionID(c)); err != nil {
 		_ = c.Error(err)
@@ -87,6 +135,22 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ChangePassword меняет пароль.
+//
+//	@Summary	Сменить пароль
+//	@Description	Остальные сессии закрываются, текущая остаётся.
+//	@ID	changePassword
+//	@Tags	auth
+//	@Accept	json
+//	@Produce	json
+//	@Param	body	body	schema.ChangePasswordRequest	true	"Текущий и новый пароль"
+//	@Success	204
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, password_too_long"
+//	@Failure	403	{object}	httpx.ErrorResponse	"wrong_password"
+//	@Failure	429	{object}	httpx.ErrorResponse	"too_many_attempts"
+//	@Header	429	{integer}	Retry-After	"через сколько секунд повторить"
+//	@Security	Bearer
+//	@Router	/auth/password [post]
 func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	var req schema.ChangePasswordRequest
 	if !httpx.BindJSON(c, &req) {
@@ -103,6 +167,22 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// DeleteAccount удаляет аккаунт.
+//
+//	@Summary	Удалить аккаунт и все данные
+//	@Description	Восстановить данные нельзя.
+//	@ID	deleteAccount
+//	@Tags	auth
+//	@Accept	json
+//	@Produce	json
+//	@Param	body	body	schema.DeleteAccountRequest	true	"Пароль"
+//	@Success	204
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	403	{object}	httpx.ErrorResponse	"wrong_password"
+//	@Failure	429	{object}	httpx.ErrorResponse	"too_many_attempts"
+//	@Header	429	{integer}	Retry-After	"через сколько секунд повторить"
+//	@Security	Bearer
+//	@Router	/auth/delete-account [post]
 func (h *AuthHandler) DeleteAccount(c *gin.Context) {
 	var req schema.DeleteAccountRequest
 	if !httpx.BindJSON(c, &req) {
@@ -117,6 +197,20 @@ func (h *AuthHandler) DeleteAccount(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ForgotPassword отправляет письмо со ссылкой.
+//
+//	@Summary	Письмо для сброса пароля
+//	@Description	Ответ одинаковый, даже если такой почты нет.
+//	@ID	forgotPassword
+//	@Tags	auth
+//	@Accept	json
+//	@Produce	json
+//	@Param	body	body	schema.ForgotPasswordRequest	true	"Почта"
+//	@Success	204
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	429	{object}	httpx.ErrorResponse	"too_many_attempts"
+//	@Header	429	{integer}	Retry-After	"через сколько секунд повторить"
+//	@Router	/auth/forgot-password [post]
 func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	var req schema.ForgotPasswordRequest
 	if !httpx.BindJSON(c, &req) {
@@ -131,6 +225,18 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ResetPassword меняет пароль по ссылке.
+//
+//	@Summary	Новый пароль по ссылке из письма
+//	@Description	Все сессии закрываются.
+//	@ID	resetPassword
+//	@Tags	auth
+//	@Accept	json
+//	@Produce	json
+//	@Param	body	body	schema.ResetPasswordRequest	true	"Токен из ссылки и новый пароль"
+//	@Success	204
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, password_too_long, reset_link_invalid"
+//	@Router	/auth/reset-password [post]
 func (h *AuthHandler) ResetPassword(c *gin.Context) {
 	var req schema.ResetPasswordRequest
 	if !httpx.BindJSON(c, &req) {

@@ -42,6 +42,12 @@ type Handler struct {
 }
 
 // Register собирает маршруты всех фич. Каждая фича описывает свои сама, в папке delivery.
+// Комментарии с @ над обработчиками это описание API, из них собирается api/openapi.json: make openapi
+//
+//	@title						Financier Tracker API
+//	@version					1.0
+//	@description				Суммы в минимальных единицах валюты: 1250 это 12,50. Время в UTC.
+//	@securityDefinitions.bearerauth	Bearer
 func Register(r *gin.Engine, h Handler) {
 	r.GET("/healthz", healthz(h.DB))
 	authdelivery.Register(r, h.Auth)
@@ -57,15 +63,28 @@ func Register(r *gin.Engine, h Handler) {
 	ratedelivery.Register(api, h.Rates)
 }
 
+type healthResponse struct {
+	Status string `json:"status" enums:"ok,unavailable"`
+}
+
+// healthz проверяет связь с базой.
+//
+//	@Summary	Работает ли сервис
+//	@ID			health
+//	@Tags		service
+//	@Produce	json
+//	@Success	200	{object}	healthResponse
+//	@Failure	503	{object}	healthResponse	"нет связи с базой"
+//	@Router		/healthz [get]
 func healthz(db Pinger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 		defer cancel()
 		if err := db.PingContext(ctx); err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unavailable"})
+			c.JSON(http.StatusServiceUnavailable, healthResponse{"unavailable"})
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		c.JSON(http.StatusOK, healthResponse{"ok"})
 	}
 }
