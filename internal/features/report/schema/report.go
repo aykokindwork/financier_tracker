@@ -30,7 +30,7 @@ func (q *MonthlyReportQuery) Validate() error {
 type CategoryTotalResponse struct {
 	CategoryID int64  `json:"category_id"`
 	Category   string `json:"category"`
-	Kind       string `json:"kind"`
+	Kind       string `json:"kind" enums:"income,expense"`
 	Currency   string `json:"currency"`
 	Total      int64  `json:"total"`
 	Count      int64  `json:"count"`

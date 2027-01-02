@@ -6,7 +6,7 @@ import (
 )
 
 type SetBudgetRequest struct {
-	Amount   int64  `json:"amount"`
+	Amount   int64  `json:"amount" validate:"required" minimum:"1"` // validate только для описания API
 	Currency string `json:"currency" binding:"required,len=3,alpha"`
 }
 

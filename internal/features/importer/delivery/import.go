@@ -62,6 +62,22 @@ func formFile(c *gin.Context, maxBytes int64) (multipart.File, int64, error) {
 	return f, fh.Size, err
 }
 
+// Import загружает CSV.
+//
+//	@Summary	Загрузить операции из CSV
+//	@Description	Строки с ошибками пропускаются и перечислены в errors, остальные сохраняются.
+//	@ID	importCSV
+//	@Tags	files
+//	@Accept	mpfd
+//	@Produce	json
+//	@Param	Idempotency-Key	header	string	true	"Любая уникальная строка. Повтор с тем же ключом не создаст вторую запись"	maxlength(255)
+//	@Param	file	formData	file	true	"CSV с колонками occurred_at,account,category,amount,description"
+//	@Success	200	{object}	schema.ImportResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"file_required, csv_invalid_header, csv_wrong_delimiter, idempotency_key_required, idempotency_key_invalid"
+//	@Failure	404	{object}	httpx.ErrorResponse	"account_not_found, category_not_found: удалили во время загрузки"
+//	@Failure	413	{object}	httpx.ErrorResponse	"file_too_large"
+//	@Security	Bearer
+//	@Router	/transactions/import [post]
 func (h *ImportHandler) Import(c *gin.Context) {
 	f, _, err := formFile(c, h.maxBytes)
 	if err != nil {

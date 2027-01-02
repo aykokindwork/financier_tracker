@@ -20,6 +20,19 @@ type ReportHandler struct {
 	svc ReportService
 }
 
+// ByCategory считает итоги по операциям.
+//
+//	@Summary	Итоги по категориям
+//	@Description	Каждая валюта отдельно, переводы не входят.
+//	@ID	reportByCategory
+//	@Tags	reports
+//	@Produce	json
+//	@Param	from	query	string	false	"С этого момента"	format(date-time)
+//	@Param	to	query	string	false	"По этот момент включительно"	format(date-time)
+//	@Success	200	{array}	schema.CategoryTotalResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_period"
+//	@Security	Bearer
+//	@Router	/reports/categories [get]
 func (h *ReportHandler) ByCategory(c *gin.Context) {
 	var q schema.ReportQuery
 	if !httpx.BindQuery(c, &q) {
@@ -43,6 +56,18 @@ func (h *ReportHandler) ByCategory(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// Monthly возвращает готовые итоги месяца.
+//
+//	@Summary	Итоги месяца
+//	@Description	Посчитаны заранее: новая операция появляется здесь через мгновение после записи.
+//	@ID	reportMonthly
+//	@Tags	reports
+//	@Produce	json
+//	@Param	month	query	string	true	"Месяц, например 2026-12"
+//	@Success	200	{array}	schema.CategoryTotalResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Security	Bearer
+//	@Router	/reports/monthly [get]
 func (h *ReportHandler) Monthly(c *gin.Context) {
 	var q schema.MonthlyReportQuery
 	if !httpx.BindQuery(c, &q) {

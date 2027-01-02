@@ -18,7 +18,7 @@ type DuplicateResponse struct {
 // SourcedTransactionResponse: source это manual, kaspi или csv.
 type SourcedTransactionResponse struct {
 	TransactionResponse
-	Source string `json:"source"`
+	Source string `json:"source" enums:"manual,kaspi,csv"`
 }
 
 type IgnoreDuplicateRequest struct {

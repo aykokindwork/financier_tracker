@@ -121,6 +121,10 @@ func fixOperation(op object) error {
 	}
 
 	addError(responses, "500", "internal")
+	for status, r := range responses {
+		fixContent(status, r.(object))
+	}
+
 	if body, ok := op["requestBody"].(object); ok {
 		for _, media := range body["content"].(object) {
 			schema := media.(object)["schema"].(object) // описание тела swag повторяет ещё и здесь
@@ -130,6 +134,21 @@ func fixOperation(op object) error {
 	}
 
 	return nil
+}
+
+// fixContent: swag ставит тип из @Produce всем ответам, а ошибки всегда JSON. Типа file в OpenAPI 3 нет.
+func fixContent(status string, r object) {
+	content, _ := r["content"].(object)
+	for mime, media := range content {
+		if status >= "400" && mime != "application/json" {
+			delete(content, mime)
+			content["application/json"] = media
+		}
+
+		if s := media.(object)["schema"].(object); s["type"] == "file" {
+			s["type"], s["format"] = "string", "binary"
+		}
+	}
 }
 
 func addError(responses object, status, code string) {

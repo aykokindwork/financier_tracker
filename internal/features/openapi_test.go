@@ -3,7 +3,6 @@ package features
 import (
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -11,16 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
-
-// Запросы, у которых описания ещё нет. Новые сюда не добавляем, а описываем сразу.
-var notDescribed = []string{
-	"DELETE /categories/{id}/budget", "DELETE /transactions/{id}",
-	"GET /budget-alerts", "GET /budgets", "GET /rates",
-	"GET /reports/categories", "GET /reports/monthly", "GET /reports/summary",
-	"GET /transactions", "GET /transactions/duplicates", "GET /transactions/export", "GET /transactions/{id}",
-	"PATCH /transactions/{id}", "POST /transactions", "POST /transactions/duplicates/ignore",
-	"POST /transactions/import", "POST /transactions/import/kaspi", "POST /transfers", "PUT /categories/{id}/budget",
-}
 
 func loadOpenAPI(t *testing.T) *openapi3.T {
 	t.Helper()
@@ -40,7 +29,7 @@ func TestOpenAPI_Routes(t *testing.T) {
 		server = append(server, r.Method+" "+regexp.MustCompile(`:(\w+)`).ReplaceAllString(r.Path, "{$1}"))
 	}
 
-	described := slices.Clone(notDescribed)
+	var described []string
 	for path, item := range loadOpenAPI(t).Paths.Map() {
 		for method := range item.Operations() {
 			described = append(described, method+" "+path)

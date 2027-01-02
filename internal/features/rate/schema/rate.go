@@ -17,3 +17,10 @@ func (q *RateQuery) Validate() error {
 
 	return nil
 }
+
+// RateResponse: курс строкой, чтобы не потерять знаки после запятой.
+type RateResponse struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Rate string `json:"rate"`
+}

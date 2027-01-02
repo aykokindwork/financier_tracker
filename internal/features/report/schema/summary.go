@@ -60,11 +60,11 @@ func (q *SummaryQuery) parsePeriod() error {
 
 type SummaryResponse struct {
 	Month       string                `json:"month,omitempty"` // если спросили месяцем
-	From        string                `json:"from"`
-	To          string                `json:"to"`
+	From        string                `json:"from" format:"date"`
+	To          string                `json:"to" format:"date"`
 	Currency    string                `json:"currency"`
-	Rate        string                `json:"rate"`
-	RateDate    string                `json:"rate_date,omitempty"`
+	Rate        string                `json:"rate" enums:"historical,current"`
+	RateDate    string                `json:"rate_date,omitempty" format:"date"`
 	Complete    bool                  `json:"complete"`
 	Stale       bool                  `json:"stale"`
 	Totals      SummaryTotals         `json:"totals"`
@@ -81,8 +81,8 @@ type SummaryTotals struct {
 }
 
 type SummaryCompare struct {
-	Rate     string        `json:"rate"`
-	RateDate string        `json:"rate_date,omitempty"`
+	Rate     string        `json:"rate" enums:"historical,current"`
+	RateDate string        `json:"rate_date,omitempty" format:"date"`
 	Complete bool          `json:"complete"`
 	Totals   SummaryTotals `json:"totals"`
 }
@@ -90,7 +90,7 @@ type SummaryCompare struct {
 type SummaryItem struct {
 	CategoryID int64  `json:"category_id"`
 	Category   string `json:"category"`
-	Kind       string `json:"kind"`
+	Kind       string `json:"kind" enums:"income,expense"`
 	Total      int64  `json:"total"`
 	Count      int64  `json:"count"`
 }

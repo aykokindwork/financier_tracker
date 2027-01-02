@@ -43,6 +43,23 @@ func toTransactionResponse(t model.Transaction) schema.TransactionResponse {
 	}
 }
 
+// Create создаёт операцию.
+//
+//	@Summary	Записать доход или расход
+//	@Description	Доход это или расход, решает категория.
+//	@ID	createTransaction
+//	@Tags	transactions
+//	@Accept	json
+//	@Produce	json
+//	@Param	Idempotency-Key	header	string	true	"Любая уникальная строка. Повтор с тем же ключом не создаст вторую запись"	maxlength(255)
+//	@Param	body	body	schema.CreateTransactionRequest	true	"Операция"
+//	@Success	201	{object}	schema.TransactionResponse
+//	@Header	201	{string}	Idempotent-Replayed	"true: такой запрос уже был, вернулась прежняя запись"
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_amount, idempotency_key_required, idempotency_key_invalid"
+//	@Failure	404	{object}	httpx.ErrorResponse	"account_not_found, category_not_found"
+//	@Failure	409	{object}	httpx.ErrorResponse	"idempotency_key_reused"
+//	@Security	Bearer
+//	@Router	/transactions [post]
 func (h *TransactionHandler) Create(c *gin.Context) {
 	var req schema.CreateTransactionRequest
 	if !httpx.BindJSON(c, &req) {
@@ -63,6 +80,23 @@ func (h *TransactionHandler) Create(c *gin.Context) {
 	respondCreated(c, t, replayed, err)
 }
 
+// CreateTransfer создаёт перевод.
+//
+//	@Summary	Перевод между своими счетами
+//	@Description	В отчёты о доходах и расходах не входит.
+//	@ID	createTransfer
+//	@Tags	transactions
+//	@Accept	json
+//	@Produce	json
+//	@Param	Idempotency-Key	header	string	true	"Любая уникальная строка. Повтор с тем же ключом не создаст вторую запись"	maxlength(255)
+//	@Param	body	body	schema.CreateTransferRequest	true	"Перевод"
+//	@Success	201	{object}	schema.TransactionResponse
+//	@Header	201	{string}	Idempotent-Replayed	"true: такой запрос уже был, вернулась прежняя запись"
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_amount, transfer_same_account, transfer_currency_mismatch, idempotency_key_required, idempotency_key_invalid"
+//	@Failure	404	{object}	httpx.ErrorResponse	"account_not_found"
+//	@Failure	409	{object}	httpx.ErrorResponse	"idempotency_key_reused, default_category_kind"
+//	@Security	Bearer
+//	@Router	/transfers [post]
 func (h *TransactionHandler) CreateTransfer(c *gin.Context) {
 	var req schema.CreateTransferRequest
 	if !httpx.BindJSON(c, &req) {
@@ -96,6 +130,18 @@ func respondCreated(c *gin.Context, t model.Transaction, replayed bool, err erro
 	c.JSON(http.StatusCreated, toTransactionResponse(t))
 }
 
+// Get возвращает операцию.
+//
+//	@Summary	Одна операция
+//	@ID	getTransaction
+//	@Tags	transactions
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер операции"	minimum(1)
+//	@Success	200	{object}	schema.TransactionResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Security	Bearer
+//	@Router	/transactions/{id} [get]
 func (h *TransactionHandler) Get(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {
@@ -111,6 +157,20 @@ func (h *TransactionHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, toTransactionResponse(t))
 }
 
+// Update меняет операцию.
+//
+//	@Summary	Изменить операцию
+//	@ID	updateTransaction
+//	@Tags	transactions
+//	@Accept	json
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер операции"	minimum(1)
+//	@Param	body	body	schema.UpdateTransactionRequest	true	"Только то, что меняется"
+//	@Success	200	{object}	schema.TransactionResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, nothing_to_update, invalid_amount, category_kind_mismatch, remember_without_category, nothing_to_remember, transfer_same_account, transfer_currency_mismatch"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found, category_not_found, account_not_found"
+//	@Security	Bearer
+//	@Router	/transactions/{id} [patch]
 func (h *TransactionHandler) Update(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {
@@ -138,6 +198,18 @@ func (h *TransactionHandler) Update(c *gin.Context) {
 	c.JSON(http.StatusOK, toTransactionResponse(t))
 }
 
+// Delete удаляет операцию.
+//
+//	@Summary	Удалить операцию
+//	@ID	removeTransaction
+//	@Tags	transactions
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер операции"	minimum(1)
+//	@Success	204
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Security	Bearer
+//	@Router	/transactions/{id} [delete]
 func (h *TransactionHandler) Delete(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {
@@ -152,6 +224,25 @@ func (h *TransactionHandler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// List возвращает историю.
+//
+//	@Summary	История операций
+//	@Description	Новые первыми.
+//	@ID	listTransactions
+//	@Tags	transactions
+//	@Produce	json
+//	@Param	account_id	query	int	false	"Только этот счёт, вместе с переводами на него"	minimum(1)
+//	@Param	category_id	query	int	false	"Только эта категория"	minimum(1)
+//	@Param	from	query	string	false	"С этого момента"	format(date-time)
+//	@Param	to	query	string	false	"По этот момент включительно"	format(date-time)
+//	@Param	limit	query	int	false	"Сколько вернуть"	minimum(1)	maximum(200)	default(50)
+//	@Param	offset	query	int	false	"Сколько пропустить. Для длинной истории лучше cursor"	minimum(0)
+//	@Param	cursor	query	string	false	"Значение X-Next-Cursor из прошлого ответа"
+//	@Success	200	{array}	schema.TransactionResponse
+//	@Header	200	{string}	X-Next-Cursor	"передать в cursor, чтобы получить следующую страницу. Нет заголовка: это последняя"
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_period, invalid_cursor, cursor_with_offset"
+//	@Security	Bearer
+//	@Router	/transactions [get]
 func (h *TransactionHandler) List(c *gin.Context) {
 	var q schema.ListTransactionsQuery
 	if !httpx.BindQuery(c, &q) {

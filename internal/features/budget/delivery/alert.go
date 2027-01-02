@@ -17,6 +17,15 @@ type AlertService interface {
 
 type AlertHandler struct{ svc AlertService }
 
+// List возвращает предупреждения.
+//
+//	@Summary	Предупреждения о превышении
+//	@ID	listBudgetAlerts
+//	@Tags	budgets
+//	@Produce	json
+//	@Success	200	{array}	schema.AlertResponse
+//	@Security	Bearer
+//	@Router	/budget-alerts [get]
 func (h *AlertHandler) List(c *gin.Context) {
 	list, err := h.svc.List(c.Request.Context(), httpx.UserID(c))
 	if err != nil {
