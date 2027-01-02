@@ -23,7 +23,7 @@ DLQ ?= transactions.events.dlq
 # поэтому его внутренние вычисления (blowfish) не отслеживаем. За нашим кодом и самим bcrypt детектор следит.
 RACE = -race -gcflags='golang.org/x/crypto/blowfish=-race=false'
 
-.PHONY: up down run openapi openapi-check rates rates-run rates-fake fake-bank kafka-topic dlq-list dlq-replay \
+.PHONY: up down run web web-gen web-check openapi openapi-check rates rates-run rates-fake fake-bank kafka-topic dlq-list dlq-replay \
 	migrate-new migrate-up migrate-down migrate-status \
 	lint vet test cover test-db test-integration test-stress check check-all \
 	gen-csv seed explain
@@ -42,6 +42,27 @@ run: export LOG_FILE := $(abspath $(or $(LOG_FILE),logs/api.log))
 run:
 	docker compose stop api
 	$(GO) run ./cmd/api
+
+# --- Сайт ---
+# Node запускается в контейнере, на хосте он не нужен.
+NODE = docker run --rm --init --network host -u $(APP_UID):$(APP_GID) -e npm_config_cache=/tmp/npm \
+	-v "$(CURDIR):/repo" -w /repo/frontend/web node:24-alpine
+
+# Сайт для разработки: изменения сразу видны в браузере. Остановить Ctrl+C, вернуть контейнер: make up
+web: frontend/web/node_modules
+	docker compose stop web
+	$(NODE) npm run dev
+
+# Функции запросов из api/openapi.json, после make openapi
+web-gen: frontend/web/node_modules
+	$(NODE) npm run gen
+
+web-check: frontend/web/node_modules
+	$(NODE) sh -c 'npm run lint && npm test && npm run build'
+
+frontend/web/node_modules: frontend/web/package-lock.json
+	$(NODE) npm ci --no-audit --no-fund
+	@touch $@
 
 # Сервис курсов без контейнера, для разработки. Контейнер останавливаем: порт один. Вернуть его: make up
 rates:

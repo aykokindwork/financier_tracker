@@ -8,5 +8,9 @@
 **/testdata/private/
 **/testdata/big.csv
 
+# Сайт: библиотеки и сборка
+node_modules
+dist
+
 logs
 logs/api.log
