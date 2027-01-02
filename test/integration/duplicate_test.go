@@ -11,7 +11,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	importerschema "github.com/aykokindwork/financier_tracker/internal/features/importer/schema"
 	transactionschema "github.com/aykokindwork/financier_tracker/internal/features/transaction/schema"
+	"github.com/aykokindwork/financier_tracker/internal/platform/testutil"
 )
 
 const csvHeader = "occurred_at,account,category,amount,description\n"
@@ -81,6 +83,62 @@ func TestDuplicatesDB_ManualThenKaspi(t *testing.T) {
 	for _, next := range k.duplicates(t, k.token, "").Pairs {
 		require.NotEqual(t, [2]int64{p.First.ID, p.Second.ID}, [2]int64{next.First.ID, next.Second.ID})
 	}
+}
+
+// Предупреждение до и после сохранения совпадает с тем, что потом покажет поиск дублей.
+func TestDuplicatesDB_KaspiWarns(t *testing.T) {
+	k := newKaspiEnv(t)
+	food := k.newCategory(t, k.token, "Еда", "expense")
+	account, err := strconv.ParseInt(k.account, 10, 64)
+	require.NoError(t, err)
+	manual := func(key string, account, amount int64, at string) int64 {
+		r := k.call(t, "POST", "/transactions", k.token, idem(key), map[string]any{
+			"account_id": account, "category_id": food, "amount": amount, "occurred_at": at, "description": "руками",
+		})
+		require.Equal(t, http.StatusCreated, r.status, string(r.body))
+		return decode[txResp](t, r.body).ID
+	}
+	preview := func(rows ...testutil.KaspiRow) importerschema.KaspiPreviewResponse {
+		r := k.uploadKaspi(t, k.token, "?dry_run=true", k.account, testutil.KaspiStatementOf(rows...))
+		require.Equal(t, http.StatusOK, r.status, string(r.body))
+		return decode[importerschema.KaspiPreviewResponse](t, r.body)
+	}
+
+	other := decode[txResp](t, k.call(t, "POST", "/accounts", k.token, nil, map[string]any{"name": "Другой", "currency": "KZT"}).body).ID
+	manual("other", other, 350050, "2026-12-02T10:00:00Z") // другой счёт не похож
+	manual("far", account, 12000, "2026-11-29T23:59:00Z")  // два дня назад тоже
+	require.Zero(t, preview(kaspiShop, kaspiRide, kaspiSalary).Similar)
+
+	shop := manual("shop", account, 350050, "2026-12-03T23:59:00Z") // самый край соседнего дня
+	got := preview(kaspiShop, kaspiRide, kaspiSalary)
+	require.Equal(t, 1, got.Similar)
+	require.Equal(t, &shop, got.Operations[0].SimilarTo)
+	require.Nil(t, got.Operations[1].SimilarTo)
+	require.False(t, got.Operations[0].Duplicate)
+
+	require.Equal(t, 1, k.save(t, 3, 0, kaspiShop, kaspiRide, kaspiSalary).Similar)
+	require.Len(t, k.duplicates(t, k.token, "").Pairs, 1)
+
+	// Та же выписка: всё уже сохранено, предупреждать не о чем.
+	again := preview(kaspiShop, kaspiRide, kaspiSalary)
+	require.Zero(t, again.Similar)
+	require.True(t, again.Operations[0].Duplicate)
+	require.Nil(t, again.Operations[0].SimilarTo)
+	// Появилась вторая такая же покупка: запись руками уже объяснена первой.
+	require.Zero(t, preview(kaspiShop, kaspiShop, kaspiRide, kaspiSalary).Similar)
+	require.Zero(t, k.save(t, 1, 3, kaspiShop, kaspiShop, kaspiRide, kaspiSalary).Similar)
+
+	// Банковские копии удалили как дубли, запись руками снова свободна. Повтор выписки их не вернёт, и предупреждения нет.
+	for _, p := range k.duplicates(t, k.token, "").Pairs {
+		k.removeOK(t, k.token, p.Second.ID)
+	}
+
+	for _, p := range k.duplicates(t, k.token, "").Pairs {
+		k.removeOK(t, k.token, p.Second.ID)
+	}
+
+	require.Empty(t, k.duplicates(t, k.token, "").Pairs)
+	require.Zero(t, preview(kaspiShop, kaspiShop, kaspiRide, kaspiSalary).Similar)
 }
 
 // Два CSV с пересекающимися датами. Одинаковые строки внутри файла не дубли.

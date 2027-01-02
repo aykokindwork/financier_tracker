@@ -30,6 +30,7 @@ type KaspiAccountRepo interface {
 
 type KaspiTxRepo interface {
 	ImportTxRepo
+	SimilarFinder
 	SumByAccount(ctx context.Context, userID, accountID int64, from, to time.Time) (int64, error)
 }
 
@@ -100,20 +101,23 @@ func (s *KaspiImportService) Preview(
 		out.Operations[i].Category = c.Name
 	}
 
-	var unsaved []kaspifile.Operation
-	keys := kaspifile.Keys(accountID, st.Operations)
-	for start := 0; start < len(keys); start += s.batchSize {
-		end := min(start+s.batchSize, len(keys))
-		saved, err := s.repo.HashesByKeys(ctx, userID, keys[start:end])
-		if err != nil {
-			return model.KaspiPreview{}, err
-		}
+	saved, err := s.saved(ctx, userID, accountID, st.Operations)
+	if err != nil {
+		return model.KaspiPreview{}, err
+	}
 
-		for i := start; i < end; i++ {
-			_, out.Operations[i].Duplicate = saved[keys[i]]
-			if !out.Operations[i].Duplicate {
-				unsaved = append(unsaved, st.Operations[i])
-			}
+	similar, err := s.similar(ctx, userID, accountID, st.Operations, saved)
+	if err != nil {
+		return model.KaspiPreview{}, err
+	}
+
+	out.Similar = len(similar)
+	var unsaved []kaspifile.Operation
+	for i, op := range st.Operations {
+		out.Operations[i].Duplicate = saved[i]
+		out.Operations[i].SimilarTo = similar[i]
+		if !saved[i] {
+			unsaved = append(unsaved, op)
 		}
 	}
 
@@ -136,6 +140,16 @@ func (s *KaspiImportService) Import(
 	// Итоги не сошлись или их нет: какую-то операцию могли потерять, поэтому не сохраняем ничего.
 	if st.Totals == nil || !st.Totals.Match {
 		return model.ImportResult{}, apperr.ErrKaspiTotalsMismatch
+	}
+
+	saved, err := s.saved(ctx, userID, accountID, st.Operations)
+	if err != nil {
+		return model.ImportResult{}, err
+	}
+
+	similar, err := s.similar(ctx, userID, accountID, st.Operations, saved)
+	if err != nil {
+		return model.ImportResult{}, err
 	}
 
 	categories, uncategorized, err := s.classify(ctx, userID, st.Operations)
@@ -163,6 +177,7 @@ func (s *KaspiImportService) Import(
 	}
 
 	out := mergeResults(append(results, parsed)...)
+	out.Similar = len(similar)
 	out.Balance, err = s.applyBalance(ctx, userID, accountID, st)
 	return out, err
 }

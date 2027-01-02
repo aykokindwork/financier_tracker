@@ -2,6 +2,9 @@ package repository
 
 import (
 	"context"
+	"strconv"
+	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -23,6 +26,25 @@ const (
 func (r *TransactionRepository) EachCandidate(ctx context.Context, userID int64, visit func(model.Candidate)) error {
 	q := r.db.WithContext(ctx).Raw(candidateSQL+" ORDER BY account_id, kind, amount, occurred_at DESC, id DESC", userID)
 	return candidates(q, visit)
+}
+
+// CandidatesNear это операции счёта за [from, to) с такими суммами, в порядке для model.Matcher.
+func (r *TransactionRepository) CandidatesNear(
+	ctx context.Context,
+	userID, accountID int64,
+	from, to time.Time,
+	amounts []int64,
+) (out []model.Candidate, err error) {
+	list := make([]string, len(amounts)) // одним параметром: у Postgres их не больше 65535
+	for i, a := range amounts {
+		list[i] = strconv.FormatInt(a, 10)
+	}
+
+	q := r.db.WithContext(ctx).Raw(candidateSQL+` AND account_id = ? AND occurred_at >= ? AND occurred_at < ?
+		AND amount = ANY(?::bigint[]) ORDER BY kind, amount, occurred_at DESC, id DESC`,
+		userID, accountID, from, to, "{"+strings.Join(list, ",")+"}")
+	err = candidates(q, func(c model.Candidate) { out = append(out, c) })
+	return out, err
 }
 
 func candidates(q *gorm.DB, visit func(model.Candidate)) error {

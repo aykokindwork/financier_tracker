@@ -55,6 +55,7 @@ func (h *KaspiImportHandler) Import(c *gin.Context) {
 			ImportResponse: toImportResponse(res),
 			Pending:        res.Pending,
 			Uncategorized:  res.Uncategorized,
+			Similar:        res.Similar,
 			Balance:        toKaspiBalance(res.Balance),
 		})
 		return
@@ -88,6 +89,7 @@ func toKaspiPreviewResponse(p model.KaspiPreview) schema.KaspiPreviewResponse {
 		TotalRows:  p.TotalRows,
 		Pending:    p.Pending,
 		Failed:     p.Failed,
+		Similar:    p.Similar,
 		Errors:     make([]schema.ImportRowError, 0, len(p.Errors)),
 		Operations: make([]schema.KaspiOperation, 0, len(p.Operations)),
 		Balance:    toKaspiBalance(p.Balance),
@@ -110,6 +112,11 @@ func toKaspiPreviewResponse(p model.KaspiPreview) schema.KaspiPreviewResponse {
 	}
 
 	for _, op := range p.Operations {
+		var similar *int64
+		if op.SimilarTo != 0 {
+			similar = &op.SimilarTo
+		}
+
 		out.Operations = append(out.Operations, schema.KaspiOperation{
 			Line:        op.Row,
 			OccurredAt:  op.OccurredAt,
@@ -119,6 +126,7 @@ func toKaspiPreviewResponse(p model.KaspiPreview) schema.KaspiPreviewResponse {
 			Description: op.Description,
 			Category:    op.Category,
 			Duplicate:   op.Duplicate,
+			SimilarTo:   similar,
 		})
 	}
 

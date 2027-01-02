@@ -11,12 +11,14 @@ type KaspiOperation struct {
 	Description string    `json:"description"`
 	Category    string    `json:"category"`
 	Duplicate   bool      `json:"duplicate"`
+	SimilarTo   *int64    `json:"similar_to"` // похожая операция, записанная раньше
 }
 
 type KaspiImportResponse struct {
 	ImportResponse
 	Pending       int           `json:"pending"`
 	Uncategorized int           `json:"uncategorized"`
+	Similar       int           `json:"similar"`
 	Balance       *KaspiBalance `json:"balance"`
 }
 
@@ -39,6 +41,7 @@ type KaspiPreviewResponse struct {
 	TotalRows  int              `json:"total_rows"`
 	Pending    int              `json:"pending"`
 	Failed     int              `json:"failed"`
+	Similar    int              `json:"similar"`
 	Errors     []ImportRowError `json:"errors"`
 	Totals     *KaspiTotals     `json:"totals"`
 	Operations []KaspiOperation `json:"operations"`

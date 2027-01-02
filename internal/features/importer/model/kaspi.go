@@ -11,6 +11,7 @@ type KaspiOperation struct {
 	Description string
 	Category    string // предложенная, может ещё не существовать
 	Duplicate   bool   // уже сохранена прошлым импортом
+	SimilarTo   int64  // номер похожей операции, записанной раньше; 0: такой нет
 }
 
 type KaspiTotals struct {
@@ -32,6 +33,7 @@ type KaspiPreview struct {
 	TotalRows  int
 	Pending    int
 	Failed     int
+	Similar    int
 	Errors     []ImportRowError // не больше 100 первых; Failed считает все
 	Totals     *KaspiTotals     // nil, если итогов в выписке нет
 	Operations []KaspiOperation

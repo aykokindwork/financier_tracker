@@ -5,6 +5,7 @@ import (
 	"time"
 
 	accountmodel "github.com/aykokindwork/financier_tracker/internal/features/account/model"
+	transactionmodel "github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
@@ -22,6 +23,14 @@ func (f fakeAccounts) OfferOpening(
 
 func (*fakeImportRepo) SumByAccount(context.Context, int64, int64, time.Time, time.Time) (int64, error) {
 	return 0, nil
+}
+
+func (*fakeImportRepo) CandidatesNear(context.Context, int64, int64, time.Time, time.Time, []int64) ([]transactionmodel.Candidate, error) {
+	return nil, nil
+}
+
+func (*fakeImportRepo) IgnoredPairs(context.Context, int64) ([]transactionmodel.PairIDs, error) {
+	return nil, nil
 }
 
 type fakeAccounts map[int64]accountmodel.Account
