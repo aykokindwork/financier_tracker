@@ -1,7 +1,7 @@
 services:
   # Порядок: postgres и kafka готовы -> миграции и топики -> api.
   api:
-    build: { context: ., target: api }
+    build: { context: ./backend, target: api }
     user: "${APP_UID:-1000}:${APP_GID:-1000}"   # пользователь хоста: нужны права на запись в ./logs
     env_file: [ { path: .env, required: false } ]   # JWT_SECRET и настройки импорта
     environment:   # важнее, чем .env: внутри контейнера localhost это он сам
@@ -28,7 +28,7 @@ services:
     stop_grace_period: 30s   # время закончить запросы и события
 
   migrate:
-    build: { context: ., target: migrate }
+    build: { context: ./backend, target: migrate }
     environment:
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: postgres://finance:finance@postgres:5432/finance?sslmode=disable
@@ -37,7 +37,7 @@ services:
 
   # Сервис курсов: своя база и свои миграции. Общий .env не получает: секреты api ему не нужны.
   rates:
-    build: { context: ., target: rates }
+    build: { context: ./backend, target: rates }
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     environment:
       RATES_ADDR: ":8090"
@@ -57,7 +57,7 @@ services:
     stop_grace_period: 15s
 
   rates-migrate:
-    build: { context: ., target: migrate }
+    build: { context: ./backend, target: migrate }
     entrypoint: [ "goose", "-dir", "/migrations/rates", "up" ]
     environment:
       GOOSE_DRIVER: postgres
@@ -79,7 +79,7 @@ services:
   kafka-topics:
     image: apache/kafka:3.9.1
     entrypoint: [ "sh", "/kafka-topics.sh" ]
-    volumes: [ "./scripts/kafka-topics.sh:/kafka-topics.sh:ro" ]
+    volumes: [ "./backend/scripts/kafka-topics.sh:/kafka-topics.sh:ro" ]
     depends_on:
       kafka: { condition: service_healthy }
 

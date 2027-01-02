@@ -1,7 +1,18 @@
-# Finance Tracker (backend)
+# Finance Tracker
 
-Учебный бэкенд приложения для учёта личных финансов: счета, категории, транзакции.
-Go, Gin, PostgreSQL + GORM, goose, docker-compose.
+Приложение для учёта личных финансов: счета, категории, транзакции.
+Backend: Go, Gin, PostgreSQL + GORM, goose. Всё запускается через docker compose.
+
+## Структура
+```
+backend/             сервисы на Go: api и rates, миграции, тесты, Dockerfile
+api/openapi.json     договор между backend и клиентами
+deploy/              настройки nginx, Prometheus, Grafana, Filebeat
+docs/                требования, планы, замеры
+docker-compose.yml   запуск всего вместе
+Makefile             все команды, запускать из корня
+```
+В корне только общее. Код, зависимости и Dockerfile у каждой части свои.
 
 ## Запуск
 Нужен только Docker (и make):
@@ -37,9 +48,9 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 Запросы меняют настоящие данные локальной базы. Страница живёт в отдельном контейнере `docs`, в приложение она не входит, с других компьютеров не открывается.
 
 Что следит за точностью:
-- интеграционные тесты сверяют с файлом каждый запрос и ответ (`test/integration/contract_test.go`);
-- маршрут без описания и несуществующий код ошибки находит `internal/features/openapi_test.go`;
-- обязательные поля, `null` и даты берутся из Go-структур (`scripts/openapi`), ответы 401 и 500 добавляются сами.
+- интеграционные тесты сверяют с файлом каждый запрос и ответ (`backend/test/integration/contract_test.go`);
+- маршрут без описания и несуществующий код ошибки находит `backend/internal/features/openapi_test.go`;
+- обязательные поля, `null` и даты берутся из Go-структур (`backend/scripts/openapi`), ответы 401 и 500 добавляются сами.
 
 ## API (кратко)
 | Метод | Путь | Описание |
@@ -145,7 +156,7 @@ Go, Gin, PostgreSQL + GORM, goose, docker-compose.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: imp-1" \
-  -F file=@testdata/import_sample.csv localhost:8080/transactions/import
+  -F file=@backend/testdata/import_sample.csv localhost:8080/transactions/import
 ```
 
 Ответ 200: `total_rows`, `imported`, `duplicates`, `failed`, `errors` (до 100).
@@ -171,7 +182,7 @@ curl -H "Authorization: Bearer $TOKEN" -F account_id=1 -F file=@statement.pdf \
 
 **Категория** выбирается по порядку: правило пользователя (`category_rules`), встроенный словарь (Magnum, KFC, Onay и другие),
 вид операции (переводы, пополнения, наличные, возвраты), «Без категории» / «Другие доходы».
-Недостающие категории создаются при сохранении, их имена всегда на русском. Словарь лежит в `internal/features/importer/service/kaspi_category.go`.
+Недостающие категории создаются при сохранении, их имена всегда на русском. Словарь лежит в `backend/internal/features/importer/service/kaspi_category.go`.
 Если имя из словаря занято категорией другого вида, берётся категория по умолчанию.
 
 Поправить категорию (только на категорию того же вида, доход или расход):
@@ -247,7 +258,7 @@ make kafka-topic                    # создать топики, входит 
 make dlq-list                       # что лежит, без содержимого событий
 make dlq-replay                     # вернуть в исходный топик, когда причина устранена
 make dlq-list DLQ=http.audit.dlq    # то же для аудита
-go run ./cmd/dlq replay -topic transactions.events.dlq -force   # и те, что возвращали уже 3 раза
+go -C backend run ./cmd/dlq replay -topic transactions.events.dlq -force   # и те, что возвращали уже 3 раза
 ```
 
 Возврат безопасен: событие снова получат оба consumer топика, но суммы защищены `processed_events`, предупреждение одно на месяц, аудит пишется по `request_id`.

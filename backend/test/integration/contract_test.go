@@ -28,7 +28,7 @@ import (
 
 // contractDoc это api/openapi.json, в котором лишние поля запрещены: так найдутся и те, что забыли описать.
 var contractDoc = sync.OnceValues(func() (*openapi3.T, error) {
-	raw, err := os.ReadFile("../../api/openapi.json")
+	raw, err := os.ReadFile("../../../api/openapi.json")
 	if err != nil {
 		return nil, err
 	}

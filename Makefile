@@ -2,7 +2,9 @@
 -include .env
 export
 
-MIGRATIONS_DIR = migrations
+# Код Go лежит в backend, команды запускаются из корня
+GO = go -C backend
+MIGRATIONS_DIR = backend/migrations
 # контейнер api пишет в ./logs от имени текущего пользователя хоста
 export APP_UID := $(shell id -u)
 export APP_GID := $(shell id -g)
@@ -35,9 +37,11 @@ down:
 	docker compose down
 
 # Приложение без контейнера, для разработки. Контейнер api останавливаем: порт один.
+# Полный путь к логу: go запускается из backend, а логи нужны в общей папке logs.
+run: export LOG_FILE := $(abspath $(or $(LOG_FILE),logs/api.log))
 run:
 	docker compose stop api
-	go run ./cmd/api
+	$(GO) run ./cmd/api
 
 # Сервис курсов без контейнера, для разработки. Контейнер останавливаем: порт один. Вернуть его: make up
 rates:
@@ -45,13 +49,14 @@ rates:
 	@$(call create-db,rates)
 	"$(MAKE)" rates-run
 
+rates-run: export RATES_LOG_FILE := $(abspath $(or $(RATES_LOG_FILE),logs/rates.log))
 rates-run:
 	goose -dir $(MIGRATIONS_DIR)/rates postgres "$(RATES_DB_DSN)" up
-	go run ./cmd/rates
+	$(GO) run ./cmd/rates
 
 # Поддельный Нацбанк на :8091. Работать с ним: make rates-fake
 fake-bank:
-	go run ./cmd/fakebank
+	$(GO) run ./cmd/fakebank
 
 # Отдельная база, чтобы выдуманные курсы не смешались с настоящими
 rates-fake:
@@ -64,10 +69,10 @@ kafka-topic:
 
 # События, которые не удалось обработать. Другой топик: make dlq-list DLQ=http.audit.dlq
 dlq-list:
-	@go run ./cmd/dlq list -topic $(DLQ)
+	@$(GO) run ./cmd/dlq list -topic $(DLQ)
 
 dlq-replay:
-	@go run ./cmd/dlq replay -topic $(DLQ)
+	@$(GO) run ./cmd/dlq replay -topic $(DLQ)
 
 kafka-read-audit:
 	$(KAFKA_BIN)/kafka-console-consumer.sh $(KAFKA_ADDR) --topic http.audit \
@@ -95,9 +100,9 @@ migrate-status:
 # Собирает api/openapi.json из комментариев над обработчиками.
 SWAG := go run github.com/swaggo/swag/v2/cmd/swag@v2.0.0-rc6
 openapi:
-	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && cd backend && \
 	$(SWAG) init --quiet --v3.1 --parseInternal --outputTypes json -g routes.go -d internal/features,internal/platform/web/httpx -o "$$tmp" && \
-	go run ./scripts/openapi "$$tmp/swagger.json" api/openapi.json
+	go run ./scripts/openapi "$$tmp/swagger.json" ../api/openapi.json
 
 # Файл должен совпадать с комментариями: забыли make openapi, и CI не пройдёт.
 openapi-check: openapi
@@ -106,17 +111,17 @@ openapi-check: openapi
 # --- Checks & Tests ---
 # установка: https://golangci-lint.run/docs/welcome/install/
 lint:
-	golangci-lint run ./...
+	cd backend && golangci-lint run ./...
 
 vet:
-	go vet ./...
-	go vet -tags=integration ./...
+	$(GO) vet ./...
+	$(GO) vet -tags=integration ./...
 
 test:
-	go test ./... $(RACE) -count=1
+	$(GO) test ./... $(RACE) -count=1
 
 cover:
-	go test ./... -cover -count=1
+	$(GO) test ./... -cover -count=1
 
 test-db:
 	@$(call create-db,finance_test)
@@ -124,11 +129,11 @@ test-db:
 
 # Только тесты с базой. Остальные запускает make test
 test-integration: test-db
-	TEST_DB_DSN="$(TEST_DB_DSN)" TEST_RATES_DB_DSN="$(TEST_RATES_DB_DSN)" go test -tags=integration ./test/integration $(RACE) -count=1
+	TEST_DB_DSN="$(TEST_DB_DSN)" TEST_RATES_DB_DSN="$(TEST_RATES_DB_DSN)" $(GO) test -tags=integration ./test/integration $(RACE) -count=1
 
 # повторы для поиска редких гонок
 test-stress: test-db
-	TEST_DB_DSN="$(TEST_DB_DSN)" go test -tags=integration -p 1 ./test/integration $(RACE) -count=20 -run Concurrent
+	TEST_DB_DSN="$(TEST_DB_DSN)" $(GO) test -tags=integration -p 1 ./test/integration $(RACE) -count=20 -run Concurrent
 
 check: vet test
 
@@ -137,13 +142,13 @@ check-all: check test-integration test-stress
 # --- Data & Perf ---
 gen-csv:
 	@{ echo "occurred_at,account,category,amount,description"; \
-	seq 1 100000 | sed 's/.*/2026-12-20,Card,Food,12.50,row &/'; } > testdata/big.csv
+	seq 1 100000 | sed 's/.*/2026-12-20,Card,Food,12.50,row &/'; } > backend/testdata/big.csv
 
 seed:
-	docker compose exec -T postgres psql -U finance -d finance < scripts/seed.sql
+	docker compose exec -T postgres psql -U finance -d finance < backend/scripts/seed.sql
 
 explain:
-	docker compose exec -T postgres psql -U finance -d finance < scripts/explain.sql
+	docker compose exec -T postgres psql -U finance -d finance < backend/scripts/explain.sql
 
 reconcile:
-	docker compose exec -T postgres psql -U finance -d finance < scripts/reconcile.sql
+	docker compose exec -T postgres psql -U finance -d finance < backend/scripts/reconcile.sql

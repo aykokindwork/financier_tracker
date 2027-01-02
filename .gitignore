@@ -1,13 +1,12 @@
-Secrets and environment files
+# Секреты и настройки окружения
 .env
 !.env.example
 
 .idea
-.ideatestdata/big.csv
-testdata/big.csv
+
+# Личные выписки и большие файлы: в любой папке testdata
+**/testdata/private/
+**/testdata/big.csv
 
 logs
 logs/api.log
-
-
-testdata/private
