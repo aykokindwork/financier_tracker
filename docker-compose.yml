@@ -136,6 +136,18 @@ services:
       - "127.0.0.1:8025:8025"   # письма в браузере
       - "127.0.0.1:1025:1025"   # SMTP для make run
 
+  # Описание API с кнопкой «выполнить». Только для разработки: на сервере этого контейнера не будет.
+  docs:
+    image: swaggerapi/swagger-ui:v5.36.0
+    environment:
+      SWAGGER_JSON_URL: /docs/openapi.json
+      VALIDATOR_URL: none   # не отправлять описание на чужой сайт
+    ports: [ "127.0.0.1:8081:8080" ]   # http://localhost:8081/docs/
+    volumes:
+      - ./deploy/docs.nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./api:/spec:ro
+    extra_hosts: [ "host.docker.internal:host-gateway" ]   # для make run
+
   prometheus:
     image: prom/prometheus:v3.5.0
     ports: ["127.0.0.1:9090:9090"]
