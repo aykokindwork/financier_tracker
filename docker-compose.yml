@@ -89,7 +89,7 @@ services:
       POSTGRES_USER: finance
       POSTGRES_PASSWORD: finance
       POSTGRES_DB: finance
-    ports: ["5432:5432"]
+    ports: [ "127.0.0.1:5432:5432" ]   # пароль простой, поэтому доступ только с локального хоста
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U finance"]
@@ -98,7 +98,7 @@ services:
 
   kafka:
     image: apache/kafka:3.9.1
-    ports: [ "9092:9092" ]
+    ports: [ "127.0.0.1:9092:9092" ]   # без пароля
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
