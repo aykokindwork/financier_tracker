@@ -136,6 +136,18 @@ services:
       - "127.0.0.1:8025:8025"   # письма в браузере
       - "127.0.0.1:1025:1025"   # SMTP для make run
 
+  # Сайт: nginx отдаёт собранные файлы и передаёт /api в api.
+  web:
+    build: ./frontend/web
+    ports: [ "127.0.0.1:5173:8080" ]   # http://localhost:5173
+    healthcheck:
+      test: [ "CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      api: { condition: service_healthy }
+
   # Описание API с кнопкой «выполнить». Только для разработки: на сервере этого контейнера не будет.
   docs:
     image: swaggerapi/swagger-ui:v5.36.0

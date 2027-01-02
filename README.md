@@ -1,11 +1,12 @@
 # Finance Tracker
 
 Приложение для учёта личных финансов: счета, категории, транзакции.
-Backend: Go, Gin, PostgreSQL + GORM, goose. Всё запускается через docker compose.
+Backend: Go, Gin, PostgreSQL + GORM, goose. Сайт: React, TypeScript, Vite. Всё запускается через docker compose.
 
 ## Структура
 ```
 backend/             сервисы на Go: api и rates, миграции, тесты, Dockerfile
+frontend/web/        сайт: React, TypeScript, Vite
 api/openapi.json     договор между backend и клиентами
 deploy/              настройки nginx, Prometheus, Grafana, Filebeat
 docs/                требования, планы, замеры
@@ -18,7 +19,7 @@ Makefile             все команды, запускать из корня
 Нужен только Docker (и make):
 
     cp .env.example .env   # задать JWT_SECRET: openssl rand -hex 32
-    make up                # базы, миграции, топики, курсы и API на localhost:8080
+    make up                # всё сразу: сайт на http://localhost:5173, API на localhost:8080
 
 Для разработки без контейнера (нужен Go): `make run`. Он сам остановит контейнер `api`, вернуть его: `make up`.
 Новые миграции для `make run` накатывает `make migrate-up`.
@@ -27,6 +28,22 @@ Makefile             все команды, запускать из корня
 - Внутри контейнера `localhost` это он сам, поэтому адреса для `api` заданы в `docker-compose.yml` и важнее `.env`.
 - У Kafka два входа: `localhost:9092` для процессов на хосте и `kafka:29092` для контейнеров.
 - Сервис курсов поднимается вместе со всеми. Разрабатывать его без контейнера: `make rates` рядом с `make run`, вернуть контейнер: `make up`.
+
+## Сайт
+`make up` поднимает собранный сайт на http://localhost:5173. Письма, например для сброса пароля, видны на http://localhost:8025.
+
+    make web              # режим разработки: изменения сразу видны в браузере
+    make web-check        # линтер, тесты, типы и сборка
+    make web-gen          # заново создать функции запросов после make openapi
+
+```
+src/app/         запуск, адреса страниц, общая рамка, стили
+src/features/    экраны по функциям: auth, home
+src/shared/api/  запросы к backend. api.gen.ts создаётся из api/openapi.json, руками не правится
+src/shared/ui/   кнопка, поле, сообщение
+src/test/        backend в памяти для тестов
+```
+Браузер знает один адрес: запросы `/api/...` сайт передаёт в backend (`nginx.conf`, в разработке `vite.config.ts`).
 
 ## Проверки
     make lint             # golangci-lint

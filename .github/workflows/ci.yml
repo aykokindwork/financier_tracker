@@ -17,7 +17,7 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Три job идут одновременно, каждая на своей чистой машине.
+# Четыре job идут одновременно, каждая на своей чистой машине.
 jobs:
   lint:
     name: lint
@@ -52,6 +52,28 @@ jobs:
       - run: make check
       # Описание API собрано из тех комментариев, что в коде.
       - run: make openapi-check
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend/web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/web/package-lock.json
+      - run: npm ci
+      # Запросы сайта соответствуют описанию API.
+      - run: npm run gen && git diff --exit-code src/shared/api/api.gen.ts
+      - run: npm run lint
+      - run: npm test
+      # build сначала проверяет типы.
+      - run: npm run build
 
   integration:
     name: integration

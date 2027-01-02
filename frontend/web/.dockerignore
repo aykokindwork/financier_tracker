@@ -1,0 +1,10 @@
+# Сначала запрещаем всё, потом разрешаем нужное для сборки.
+*
+!package.json
+!package-lock.json
+!index.html
+!nginx.conf
+!tsconfig.json
+!*.config.ts
+!public
+!src
