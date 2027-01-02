@@ -14,6 +14,7 @@ import (
 var deleteUserData = []string{
 	"DELETE FROM category_rules WHERE user_id = ?",
 	"DELETE FROM budgets WHERE category_id IN (SELECT id FROM categories WHERE user_id = ?)",
+	"DELETE FROM duplicate_ignores WHERE user_id = ?",
 	"DELETE FROM transactions WHERE user_id = ?",
 	"DELETE FROM accounts WHERE user_id = ?",
 	"DELETE FROM categories WHERE user_id = ?",

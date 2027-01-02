@@ -12,6 +12,8 @@ import (
 var ctx = context.Background()
 
 type fakeTxRepo struct {
+	TransactionRepo // методы, которые этим тестам не нужны
+
 	created    []model.Transaction
 	lastFilter model.TransactionFilter
 	lastPatch  model.TransactionPatch
