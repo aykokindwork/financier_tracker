@@ -104,7 +104,7 @@ var (
 	ErrKaspiAccountCurrency = New(KindInvalid, "invalid_account_currency", "account currency must be KZT")
 	ErrKaspiDryRun          = New(KindInvalid, "invalid_dry_run", "dry_run must be true or false")
 	ErrKaspiTotalsMismatch  = New(KindInvalid, "kaspi_totals_mismatch", "operations do not match statement totals, nothing was saved; use dry_run=true for details")
-	ErrDefaultCategoryKind  = New(KindConflict, "default_category_kind", "category 'Без категории' must be expense and 'Другие доходы' must be income")
+	ErrDefaultCategoryKind  = New(KindConflict, "default_category_kind", "categories 'Без категории' and 'Переводы' must be expense, 'Другие доходы' must be income")
 )
 
 // Kaspi import: строки (попадают в отчёт импорта)

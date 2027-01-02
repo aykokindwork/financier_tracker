@@ -23,6 +23,24 @@ type KaspiImportHandler struct {
 	maxBytes int64
 }
 
+// Import загружает выписку Kaspi Gold.
+//
+//	@Summary	Загрузить выписку Kaspi Gold
+//	@ID	importKaspi
+//	@Tags	files
+//	@Accept	mpfd
+//	@Produce	json
+//	@Param	dry_run	query	bool	true	"true: только показать, false: сохранить"
+//	@Param	file	formData	file	true	"Выписка в PDF"
+//	@Param	account_id	formData	int	true	"Счёт в KZT"	minimum(1)
+//	@Success	200	{object}	schema.KaspiPreviewResponse	"dry_run=true: KaspiPreviewResponse, dry_run=false: KaspiImportResponse"
+//	@Success	200	{object}	schema.KaspiImportResponse	"dry_run=true: KaspiPreviewResponse, dry_run=false: KaspiImportResponse"
+//	@Failure	400	{object}	httpx.ErrorResponse	"file_required, invalid_dry_run, invalid_account_id, invalid_account_currency, kaspi_invalid_file, kaspi_unsupported, kaspi_totals_mismatch"
+//	@Failure	404	{object}	httpx.ErrorResponse	"account_not_found, category_not_found: категорию удалили во время загрузки"
+//	@Failure	409	{object}	httpx.ErrorResponse	"default_category_kind"
+//	@Failure	413	{object}	httpx.ErrorResponse	"file_too_large"
+//	@Security	Bearer
+//	@Router	/transactions/import/kaspi [post]
 func (h *KaspiImportHandler) Import(c *gin.Context) {
 	// Требуем указать явно: иначе опечатка в имени параметра незаметно записала бы операции.
 	dryRun := c.Query("dry_run")

@@ -5,7 +5,7 @@ import "time"
 type KaspiOperation struct {
 	Line        int       `json:"line"`
 	OccurredAt  time.Time `json:"occurred_at"`
-	Kind        string    `json:"kind"`
+	Kind        string    `json:"kind" enums:"income,expense"`
 	Amount      int64     `json:"amount"`
 	Type        string    `json:"type"`
 	Description string    `json:"description"`
@@ -24,7 +24,7 @@ type KaspiImportResponse struct {
 
 // KaspiBalance это остаток на конец последнего дня выписки. Difference больше нуля: у нас денег больше, чем в банке.
 type KaspiBalance struct {
-	Date           string `json:"date"`
+	Date           string `json:"date" format:"date"`
 	Statement      int64  `json:"statement"`
 	Account        int64  `json:"account"`
 	Difference     int64  `json:"difference"`

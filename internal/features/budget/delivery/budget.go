@@ -20,6 +20,21 @@ type BudgetService interface {
 
 type BudgetHandler struct{ svc BudgetService }
 
+// Set задаёт лимит.
+//
+//	@Summary	Лимит расходов на месяц
+//	@Description	Прежний лимит категории заменяется.
+//	@ID	setBudget
+//	@Tags	budgets
+//	@Accept	json
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер категории"	minimum(1)
+//	@Param	body	body	schema.SetBudgetRequest	true	"Сумма и валюта"
+//	@Success	204
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request, invalid_amount, budget_needs_expense"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Security	Bearer
+//	@Router	/categories/{id}/budget [put]
 func (h *BudgetHandler) Set(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {
@@ -40,6 +55,18 @@ func (h *BudgetHandler) Set(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// Delete убирает лимит.
+//
+//	@Summary	Убрать лимит
+//	@ID	removeBudget
+//	@Tags	budgets
+//	@Produce	json
+//	@Param	id	path	int	true	"Номер категории"	minimum(1)
+//	@Success	204
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Failure	404	{object}	httpx.ErrorResponse	"not_found"
+//	@Security	Bearer
+//	@Router	/categories/{id}/budget [delete]
 func (h *BudgetHandler) Delete(c *gin.Context) {
 	id, ok := httpx.ParamID(c, "id")
 	if !ok {
@@ -54,6 +81,17 @@ func (h *BudgetHandler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// List показывает лимиты и расходы.
+//
+//	@Summary	Лимиты и сколько потрачено
+//	@ID	listBudgets
+//	@Tags	budgets
+//	@Produce	json
+//	@Param	month	query	string	true	"Месяц, например 2026-12"
+//	@Success	200	{array}	schema.BudgetResponse
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_request"
+//	@Security	Bearer
+//	@Router	/budgets [get]
 func (h *BudgetHandler) List(c *gin.Context) {
 	var q schema.ListBudgetsQuery
 	if !httpx.BindQuery(c, &q) {

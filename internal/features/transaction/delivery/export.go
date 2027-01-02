@@ -19,6 +19,22 @@ type FileStore interface {
 
 // Export сначала собирает весь файл и только потом отдаёт. Поэтому медленное скачивание
 // не держит соединение с базой, а ошибка базы не превращается в обрезанный файл.
+//
+//	@Summary	Скачать операции в CSV
+//	@ID	exportTransactions
+//	@Tags	files
+//	@Produce	text/csv
+//	@Param	from	query	string	false	"Первый день"	format(date)
+//	@Param	to	query	string	false	"Последний день"	format(date)
+//	@Param	currency	query	string	false	"Добавить суммы в этой валюте, например KZT. Тогда обе даты обязательны, период до года"
+//	@Success	200	{file}	file	"CSV, UTF-8, разделитель точка с запятой"
+//	@Failure	400	{object}	httpx.ErrorResponse	"invalid_day, invalid_period, invalid_currency, period_required, period_too_long, export_too_large"
+//	@Failure	429	{object}	httpx.ErrorResponse	"export_in_progress"
+//	@Header	429	{integer}	Retry-After	"через сколько секунд повторить"
+//	@Failure	503	{object}	httpx.ErrorResponse	"export_busy"
+//	@Header	503	{integer}	Retry-After	"через сколько секунд повторить"
+//	@Security	Bearer
+//	@Router	/transactions/export [get]
 func (h *TransactionHandler) Export(c *gin.Context) {
 	var q schema.ExportQuery
 	if !httpx.BindQuery(c, &q) {

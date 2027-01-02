@@ -10,10 +10,11 @@ import (
 	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 )
 
+// CreateTransactionRequest: тег validate читает только описание API. Сумму проверяет сервис, у него своя ошибка invalid_amount.
 type CreateTransactionRequest struct {
 	AccountID   int64      `json:"account_id"  binding:"required,gt=0"`
 	CategoryID  int64      `json:"category_id" binding:"required,gt=0"`
-	Amount      int64      `json:"amount"`
+	Amount      int64      `json:"amount" validate:"required" minimum:"1"`
 	OccurredAt  *time.Time `json:"occurred_at"`
 	Description string     `json:"description" binding:"max=500"`
 }
@@ -21,7 +22,7 @@ type CreateTransactionRequest struct {
 type CreateTransferRequest struct {
 	FromAccountID int64      `json:"from_account_id" binding:"required,gt=0"`
 	ToAccountID   int64      `json:"to_account_id"   binding:"required,gt=0"`
-	Amount        int64      `json:"amount"`
+	Amount        int64      `json:"amount" validate:"required" minimum:"1"`
 	OccurredAt    *time.Time `json:"occurred_at"`
 	Description   string     `json:"description" binding:"max=500"`
 }
@@ -29,7 +30,7 @@ type CreateTransferRequest struct {
 // UpdateTransactionRequest: указатели отличают «поле не прислали» от «прислали пустое».
 type UpdateTransactionRequest struct {
 	CategoryID  *int64     `json:"category_id" binding:"omitempty,gt=0"`
-	Amount      *int64     `json:"amount"`
+	Amount      *int64     `json:"amount" minimum:"1"`
 	OccurredAt  *time.Time `json:"occurred_at"`
 	Description *string    `json:"description" binding:"omitempty,max=500"`
 	Remember    bool       `json:"remember"`
@@ -120,7 +121,7 @@ type TransactionResponse struct {
 	ID          int64     `json:"id"`
 	AccountID   int64     `json:"account_id"`
 	CategoryID  int64     `json:"category_id"`
-	Kind        string    `json:"kind"`
+	Kind        string    `json:"kind" enums:"income,expense"`
 	Amount      int64     `json:"amount"`
 	OccurredAt  time.Time `json:"occurred_at"`
 	Description string    `json:"description"`

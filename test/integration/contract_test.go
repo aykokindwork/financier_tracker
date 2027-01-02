@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"regexp"
@@ -20,6 +21,9 @@ import (
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
+	"github.com/aykokindwork/financier_tracker/internal/platform/testutil"
 )
 
 // contractDoc это api/openapi.json, в котором лишние поля запрещены: так найдутся и те, что забыли описать.
@@ -50,8 +54,8 @@ var (
 	errorCode = regexp.MustCompile(`\w+`)
 )
 
-// contract сверяет с описанием каждый запрос и ответ любого теста. Ещё не описанные пропускает,
-// их список в internal/features/openapi_test.go.
+// contract сверяет с описанием каждый запрос и ответ любого теста.
+// Забытый в описании маршрут находит TestOpenAPI_Routes.
 func contract(t *testing.T) gin.HandlerFunc {
 	doc, err := contractDoc()
 	if err != nil {
@@ -68,6 +72,7 @@ func contract(t *testing.T) gin.HandlerFunc {
 
 		body, err := io.ReadAll(c.Request.Body)
 		if err != nil { // клиент оборвал запрос
+			c.Request.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), c.Request.Body))
 			c.Next()
 			return
 		}
@@ -120,6 +125,8 @@ func checkContract(
 		}
 	}
 
+	mime, _, _ := strings.Cut(rec.Header().Get("Content-Type"), ";")
+	in.Options.ExcludeResponseBody = mime != "application/json" // тип проверяем ниже, а CSV не разбираем
 	err := openapi3filter.ValidateResponse(context.Background(), &openapi3filter.ResponseValidationInput{
 		RequestValidationInput: in,
 		Status:                 rec.Status(),
@@ -132,8 +139,12 @@ func checkContract(
 	}
 
 	described := op.Responses.Status(rec.Status()).Value
-	if len(described.Content) == 0 && rec.body.Len() > 0 {
-		return &undescribed{"тело ответа"}
+	if mime != "" && described.Content[mime] == nil {
+		return &undescribed{"ответ с типом " + mime}
+	}
+
+	if mime == "" && len(described.Content) > 0 {
+		return &undescribed{"ответ без тела"}
 	}
 
 	var e errResp
@@ -164,6 +175,9 @@ func (r *recorder) Write(b []byte) (int, error) {
 	return r.ResponseWriter.Write(b)
 }
 
+// Unwrap нужен экспорту: через него задают срок скачивания.
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func (r *recorder) WriteString(s string) (int, error) { return r.Write([]byte(s)) }
 
 var _ http.Flusher = (*recorder)(nil)
@@ -181,7 +195,7 @@ func TestContract_Errors(t *testing.T) {
 				e.requireCode(t, e.call(t, method, url, "", nil, nil), 401, "unauthorized")
 			}
 
-			if op.RequestBody != nil {
+			if op.RequestBody != nil && op.RequestBody.Value.Content["application/json"] != nil {
 				e.requireCode(t, e.call(t, method, url, u.token, nil, []int{}), 400, "invalid_request")
 			}
 
@@ -234,4 +248,90 @@ func TestContract_Errors(t *testing.T) {
 	require.NoError(t, conn.Close())
 	require.Equal(t, 503, e.call(t, "GET", "/healthz", "", nil, nil).status)
 	e.requireCode(t, e.call(t, "GET", "/accounts", u.token, nil, nil), 500, "internal")
+}
+
+func TestContract_MoneyErrors(t *testing.T) {
+	e := newEnv(t)
+	u := e.newUser(t, "money@test.io")
+	longKey := strings.Repeat("k", 300)
+	get := func(path string, status int, code string) {
+		t.Helper()
+		e.requireCode(t, e.call(t, "GET", path, u.token, nil, nil), status, code)
+	}
+	for path, code := range map[string]string{
+		"/transactions?limit=abc": "invalid_request",
+		"/transactions?from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z": "invalid_period",
+		"/transactions?cursor=abc":                                              "invalid_cursor",
+		"/transactions?cursor=abc&offset=1":                                     "cursor_with_offset",
+		"/transactions/export?from=2026-12-01&to=2026-12-02&currency=12":        "invalid_currency",
+		"/transactions/export?currency=KZT":                                     "period_required",
+		"/transactions/export?from=2020-01-01&to=2026-12-02&currency=KZT":       "period_too_long",
+		"/reports/categories?from=abc":                                          "invalid_request",
+		"/reports/categories?from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z": "invalid_period",
+		"/reports/monthly?month=abc":                                            "invalid_request",
+		"/reports/summary?month=abc&currency=KZT":                               "invalid_request",
+		"/rates?from=usd&to=KZT":                                                "invalid_rate_query",
+	} {
+		get(path, 400, code)
+	}
+
+	require.Equal(t, 200, e.call(t, "GET", "/rates?from=USD&to=KZT", u.token, nil, nil).status)
+	get("/rates?from=XXX&to=KZT", 404, "rate_unknown_currency")
+	get("/rates?from=EUR&to=KZT", 503, "rate_unavailable")
+
+	for err, want := range map[error]struct {
+		status int
+		code   string
+	}{apperr.ErrExportTooLarge: {400, "export_too_large"}, apperr.ErrExportBusy: {503, "export_busy"}} {
+		e.files.err = err
+		get("/transactions/export", want.status, want.code)
+	}
+
+	e.requireCode(t, e.call(t, "POST", "/transactions", u.token, idem("a"), txBody(u, 0)), 400, "invalid_amount")
+	e.requireCode(t, e.call(t, "POST", "/transactions", u.token, nil, txBody(u, 1)), 400, "idempotency_key_required")
+	e.requireCode(t, e.call(t, "POST", "/transactions", u.token, idem(longKey), txBody(u, 1)), 400, "idempotency_key_invalid")
+
+	second := e.secondAccount(t, u, "USD")
+	transfer := map[string]any{"from_account_id": u.accountID, "to_account_id": second, "amount": 5}
+	e.requireCode(t, e.call(t, "POST", "/transfers", u.token, idem(longKey), transfer), 400, "idempotency_key_invalid")
+	e.newCategory(t, u.token, "Переводы", "income") // перевод ждёт здесь расход
+	e.requireCode(t, e.call(t, "POST", "/transfers", u.token, idem("t"), transfer), 409, "default_category_kind")
+
+	for day, key := range map[string]string{"2026-12-01": "x", "2026-12-02": "y"} { // каждая помещается, вместе нет
+		body := txBody(u, math.MaxInt64)
+		body["occurred_at"] = day + "T10:00:00Z"
+		require.Equal(t, 201, e.call(t, "POST", "/transactions", u.token, idem(key), body).status)
+	}
+
+	get("/reports/summary?month=2026-12&currency=USD", 400, "report_too_large")
+}
+
+func TestContract_UploadErrors(t *testing.T) {
+	k := newKaspiEnv(t)
+	csv := func(key, file string, status int, code string) {
+		t.Helper()
+		r, err := k.upload(k.token, key, file)
+		require.NoError(t, err)
+		k.requireCode(t, r, status, code)
+	}
+	big := strings.Repeat("x", 2<<20)
+	csv("", csvHeader, 400, "idempotency_key_required")
+	csv(strings.Repeat("k", 300), csvHeader, 400, "idempotency_key_invalid")
+	csv("a", "a,b\n", 400, "csv_invalid_header")
+	csv("b", strings.ReplaceAll(csvHeader, ",", ";"), 400, "csv_wrong_delimiter")
+	csv("c", big, 413, "file_too_large")
+	k.requireCode(t, k.call(t, "POST", "/transactions/import", k.token, idem("d"), nil), 400, "file_required")
+
+	k.requireCode(t, k.call(t, "POST", "/transactions/import/kaspi?dry_run=true", k.token, nil, nil), 400, "file_required")
+	k.requireCode(t, k.uploadKaspi(t, k.token, "?dry_run=true", k.account, []byte(big)), 413, "file_too_large")
+	pages := testutil.KaspiStatement() // шапка таблицы на незнакомом языке
+	for p := range pages {
+		for i := range pages[p].Texts {
+			if pages[p].Texts[i].Text == "Дата" {
+				pages[p].Texts[i].Text = "Data"
+			}
+		}
+	}
+
+	k.requireCode(t, k.uploadKaspi(t, k.token, "?dry_run=true", k.account, testutil.BuildPDF(pages)), 400, "kaspi_unsupported")
 }

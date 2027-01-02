@@ -4,6 +4,7 @@ package integration_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -29,10 +30,12 @@ import (
 	importerservice "github.com/aykokindwork/financier_tracker/internal/features/importer/service"
 	reportrepository "github.com/aykokindwork/financier_tracker/internal/features/report/repository"
 	reportservice "github.com/aykokindwork/financier_tracker/internal/features/report/service"
+	transactiondelivery "github.com/aykokindwork/financier_tracker/internal/features/transaction/delivery"
 	transactionmodel "github.com/aykokindwork/financier_tracker/internal/features/transaction/model"
 	transactionrepository "github.com/aykokindwork/financier_tracker/internal/features/transaction/repository"
 	transactionservice "github.com/aykokindwork/financier_tracker/internal/features/transaction/service"
 	"github.com/aykokindwork/financier_tracker/internal/integration/rates"
+	"github.com/aykokindwork/financier_tracker/internal/platform/app/apperr"
 	"github.com/aykokindwork/financier_tracker/internal/platform/storage/filestore"
 	"github.com/aykokindwork/financier_tracker/internal/platform/testutil"
 	"github.com/aykokindwork/financier_tracker/internal/platform/web/httpx"
@@ -42,6 +45,7 @@ type env struct {
 	srv   *httptest.Server
 	db    *gorm.DB
 	rates *testRates
+	files *testFiles
 }
 
 type resp struct {
@@ -67,6 +71,34 @@ type errResp struct {
 	} `json:"error"`
 }
 
+// testFiles это настоящее хранилище, которое тест может заставить отказать.
+type testFiles struct {
+	transactiondelivery.FileStore
+	err error
+}
+
+func (f *testFiles) Save(ctx context.Context, userID int64, write func(io.Writer) error) (filestore.File, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+
+	return f.FileStore.Save(ctx, userID, write)
+}
+
+// testRate это текущий курс. Настоящий клиент проверяют в пакете rates.
+type testRate struct{}
+
+func (testRate) Rate(_ context.Context, from, _ string) (string, error) {
+	switch from {
+	case "USD":
+		return "459.23", nil
+	case "XXX":
+		return "", apperr.ErrRateUnknown
+	default:
+		return "", apperr.ErrRateUnavailable
+	}
+}
+
 func newEnv(t *testing.T, mw ...gin.HandlerFunc) *env {
 	t.Helper()
 	return newEnvTTL(t, time.Hour, 30*24*time.Hour, mw...)
@@ -83,6 +115,7 @@ func newEnvTTL(t *testing.T, accessTTL, refreshTTL time.Duration, mw ...gin.Hand
 	txRepo := transactionrepository.NewTransactionRepository(gdb)
 
 	monthRates := &testRates{}
+	files := &testFiles{FileStore: filestore.NewDisk(filestore.DefaultLimits())}
 	engine := httpx.NewEngine(append(mw, contract(t))...)
 	features.Register(engine, features.Handler{
 		DB:             sqlDB,
@@ -92,11 +125,12 @@ func newEnvTTL(t *testing.T, accessTTL, refreshTTL time.Duration, mw ...gin.Hand
 		Budgets:        budgetservice.NewBudgetService(budgetrepository.NewBudgetRepository(gdb), categoryRepo),
 		BudgetAlerts:   budgetservice.NewAlertService(budgetrepository.NewAlertRepository(gdb)),
 		Transactions:   transactionservice.NewTransactionService(txRepo, accountRepo, categoryRepo, rates.NewBooks(monthRates)),
-		ExportFiles:    filestore.NewDisk(filestore.DefaultLimits()),
+		ExportFiles:    files,
 		Import:         importerservice.NewImportService(txRepo, accountRepo, categoryRepo, 50, 4),
 		KaspiImport:    importerservice.NewKaspiImportService(txRepo, accountRepo, categoryRepo, categoryrepository.NewCategoryRuleRepository(gdb), 50, 4),
 		ImportMaxBytes: 1 << 20,
 		Reports:        reportservice.NewReportService(reportrepository.NewReportRepository(gdb)),
+		Rates:          testRate{},
 		Summary:        reportservice.NewSummaryService(reportrepository.NewReportRepository(gdb), rates.NewBooks(monthRates)),
 	})
 
@@ -106,6 +140,7 @@ func newEnvTTL(t *testing.T, accessTTL, refreshTTL time.Duration, mw ...gin.Hand
 		srv:   srv,
 		db:    gdb,
 		rates: monthRates,
+		files: files,
 	}
 }
 

@@ -41,6 +41,78 @@
         ],
         "type": "object"
       },
+      "AlertResponse": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "month": {
+            "type": "string"
+          },
+          "spent": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "category_id",
+          "created_at",
+          "currency",
+          "limit",
+          "month",
+          "spent"
+        ],
+        "type": "object"
+      },
+      "BudgetResponse": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exceeded": {
+            "type": "boolean"
+          },
+          "left": {
+            "description": "меньше нуля: лимит превышен",
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "spent": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "category_id",
+          "currency",
+          "exceeded",
+          "left",
+          "limit",
+          "spent"
+        ],
+        "type": "object"
+      },
       "CategoryResponse": {
         "properties": {
           "created_at": {
@@ -66,6 +138,41 @@
           "id",
           "kind",
           "name"
+        ],
+        "type": "object"
+      },
+      "CategoryTotalResponse": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "income",
+              "expense"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "category_id",
+          "count",
+          "currency",
+          "kind",
+          "total"
         ],
         "type": "object"
       },
@@ -121,6 +228,81 @@
         ],
         "type": "object"
       },
+      "CreateTransactionRequest": {
+        "properties": {
+          "account_id": {
+            "type": "integer"
+          },
+          "amount": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "category_id": {
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "amount",
+          "category_id"
+        ],
+        "type": "object"
+      },
+      "CreateTransferRequest": {
+        "properties": {
+          "amount": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "from_account_id": {
+            "type": "integer"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "to_account_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amount",
+          "from_account_id",
+          "to_account_id"
+        ],
+        "type": "object"
+      },
+      "CurrencyResponse": {
+        "properties": {
+          "converted": {
+            "$ref": "#/components/schemas/SummaryTotals"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "original": {
+            "$ref": "#/components/schemas/SummaryTotals"
+          }
+        },
+        "required": [
+          "converted",
+          "currency",
+          "original"
+        ],
+        "type": "object"
+      },
       "DeleteAccountRequest": {
         "properties": {
           "password": {
@@ -129,6 +311,40 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "DuplicateResponse": {
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/SourcedTransactionResponse"
+          },
+          "second": {
+            "$ref": "#/components/schemas/SourcedTransactionResponse"
+          }
+        },
+        "required": [
+          "first",
+          "second"
+        ],
+        "type": "object"
+      },
+      "DuplicatesResponse": {
+        "properties": {
+          "more": {
+            "type": "boolean"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateResponse"
+            },
+            "type": "array",
+            "uniqueItems": false
+          }
+        },
+        "required": [
+          "more",
+          "pairs"
         ],
         "type": "object"
       },
@@ -169,6 +385,285 @@
         ],
         "type": "object"
       },
+      "IgnoreDuplicateRequest": {
+        "properties": {
+          "first_id": {
+            "type": "integer"
+          },
+          "second_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_id",
+          "second_id"
+        ],
+        "type": "object"
+      },
+      "ImportResponse": {
+        "properties": {
+          "duplicates": {
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRowError"
+            },
+            "type": "array",
+            "uniqueItems": false
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "imported": {
+            "type": "integer"
+          },
+          "total_rows": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "duplicates",
+          "errors",
+          "failed",
+          "imported",
+          "total_rows"
+        ],
+        "type": "object"
+      },
+      "ImportRowError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "line",
+          "message"
+        ],
+        "type": "object"
+      },
+      "KaspiBalance": {
+        "properties": {
+          "account": {
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "difference": {
+            "type": "integer"
+          },
+          "opening_updated": {
+            "type": "boolean"
+          },
+          "statement": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account",
+          "date",
+          "difference",
+          "opening_updated",
+          "statement"
+        ],
+        "type": "object"
+      },
+      "KaspiImportResponse": {
+        "properties": {
+          "balance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KaspiBalance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duplicates": {
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRowError"
+            },
+            "type": "array",
+            "uniqueItems": false
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "imported": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "similar": {
+            "type": "integer"
+          },
+          "total_rows": {
+            "type": "integer"
+          },
+          "uncategorized": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "balance",
+          "duplicates",
+          "errors",
+          "failed",
+          "imported",
+          "pending",
+          "similar",
+          "total_rows",
+          "uncategorized"
+        ],
+        "type": "object"
+      },
+      "KaspiOperation": {
+        "properties": {
+          "amount": {
+            "type": "integer"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "income",
+              "expense"
+            ],
+            "type": "string"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "similar_to": {
+            "description": "похожая операция, записанная раньше",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "category",
+          "description",
+          "duplicate",
+          "kind",
+          "line",
+          "occurred_at",
+          "similar_to",
+          "type"
+        ],
+        "type": "object"
+      },
+      "KaspiPreviewResponse": {
+        "properties": {
+          "balance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KaspiBalance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRowError"
+            },
+            "type": "array",
+            "uniqueItems": false
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/KaspiOperation"
+            },
+            "type": "array",
+            "uniqueItems": false
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "similar": {
+            "type": "integer"
+          },
+          "total_rows": {
+            "type": "integer"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KaspiTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "balance",
+          "errors",
+          "failed",
+          "operations",
+          "pending",
+          "similar",
+          "total_rows",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "KaspiTotals": {
+        "properties": {
+          "actual": {
+            "type": "integer"
+          },
+          "expected": {
+            "type": "integer"
+          },
+          "match": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actual",
+          "expected",
+          "match"
+        ],
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -206,6 +701,25 @@
           "amount",
           "date",
           "source"
+        ],
+        "type": "object"
+      },
+      "RateResponse": {
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "rate": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "rate",
+          "to"
         ],
         "type": "object"
       },
@@ -278,6 +792,23 @@
         ],
         "type": "object"
       },
+      "SetBudgetRequest": {
+        "properties": {
+          "amount": {
+            "description": "validate только для описания API",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "type": "object"
+      },
       "SetOpeningRequest": {
         "properties": {
           "amount": {
@@ -294,6 +825,222 @@
         ],
         "type": "object"
       },
+      "SourcedTransactionResponse": {
+        "properties": {
+          "account_id": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "category_id": {
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "income",
+              "expense"
+            ],
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "manual",
+              "kaspi",
+              "csv"
+            ],
+            "type": "string"
+          },
+          "transfer_account_id": {
+            "description": "null у обычной операции",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "account_id",
+          "amount",
+          "category_id",
+          "created_at",
+          "description",
+          "id",
+          "kind",
+          "occurred_at",
+          "source",
+          "transfer_account_id"
+        ],
+        "type": "object"
+      },
+      "SummaryCompare": {
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "rate": {
+            "enum": [
+              "historical",
+              "current"
+            ],
+            "type": "string"
+          },
+          "rate_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SummaryTotals"
+          }
+        },
+        "required": [
+          "complete",
+          "rate",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "SummaryItem": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "income",
+              "expense"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "category_id",
+          "count",
+          "kind",
+          "total"
+        ],
+        "type": "object"
+      },
+      "SummaryResponse": {
+        "properties": {
+          "by_currency": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyResponse"
+            },
+            "type": "array",
+            "uniqueItems": false
+          },
+          "compare": {
+            "$ref": "#/components/schemas/SummaryCompare"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryItem"
+            },
+            "type": "array",
+            "uniqueItems": false
+          },
+          "month": {
+            "description": "если спросили месяцем",
+            "type": "string"
+          },
+          "rate": {
+            "enum": [
+              "historical",
+              "current"
+            ],
+            "type": "string"
+          },
+          "rate_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SummaryTotals"
+          },
+          "unconverted": {
+            "items": {
+              "$ref": "#/components/schemas/UnconvertedResponse"
+            },
+            "type": "array",
+            "uniqueItems": false
+          }
+        },
+        "required": [
+          "by_currency",
+          "compare",
+          "complete",
+          "currency",
+          "from",
+          "items",
+          "rate",
+          "stale",
+          "to",
+          "totals",
+          "unconverted"
+        ],
+        "type": "object"
+      },
+      "SummaryTotals": {
+        "properties": {
+          "expense": {
+            "type": "integer"
+          },
+          "income": {
+            "type": "integer"
+          },
+          "net": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expense",
+          "income",
+          "net"
+        ],
+        "type": "object"
+      },
       "TokenResponse": {
         "properties": {
           "access_token": {
@@ -307,6 +1054,126 @@
           "access_token",
           "refresh_token"
         ],
+        "type": "object"
+      },
+      "TransactionResponse": {
+        "properties": {
+          "account_id": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "category_id": {
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "income",
+              "expense"
+            ],
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "transfer_account_id": {
+            "description": "null у обычной операции",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "account_id",
+          "amount",
+          "category_id",
+          "created_at",
+          "description",
+          "id",
+          "kind",
+          "occurred_at",
+          "transfer_account_id"
+        ],
+        "type": "object"
+      },
+      "UnconvertedResponse": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "income",
+              "expense"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "category_id",
+          "count",
+          "currency",
+          "kind",
+          "reason",
+          "total"
+        ],
+        "type": "object"
+      },
+      "UpdateTransactionRequest": {
+        "properties": {
+          "amount": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "category_id": {
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "remember": {
+            "type": "boolean"
+          },
+          "transfer_account_id": {
+            "description": "Второй счёт: операция становится переводом. 0: снова обычная операция.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "UserResponse": {
@@ -1359,6 +2226,125 @@
         ]
       }
     },
+    "/budget-alerts": {
+      "get": {
+        "operationId": "listBudgetAlerts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AlertResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Предупреждения о превышении",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/budgets": {
+      "get": {
+        "operationId": "listBudgets",
+        "parameters": [
+          {
+            "description": "Месяц, например 2026-12",
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BudgetResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Лимиты и сколько потрачено",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
     "/categories": {
       "get": {
         "operationId": "listCategories",
@@ -1661,6 +2647,158 @@
         ]
       }
     },
+    "/categories/{id}/budget": {
+      "delete": {
+        "operationId": "removeBudget",
+        "parameters": [
+          {
+            "description": "Номер категории",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Убрать лимит",
+        "tags": [
+          "budgets"
+        ]
+      },
+      "put": {
+        "description": "Прежний лимит категории заменяется.",
+        "operationId": "setBudget",
+        "parameters": [
+          {
+            "description": "Номер категории",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBudgetRequest"
+              }
+            }
+          },
+          "description": "Сумма и валюта",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request, invalid_amount, budget_needs_expense"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Лимит расходов на месяц",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
     "/healthz": {
       "get": {
         "operationId": "health",
@@ -1699,6 +2837,1445 @@
         "summary": "Работает ли сервис",
         "tags": [
           "service"
+        ]
+      }
+    },
+    "/rates": {
+      "get": {
+        "operationId": "getRate",
+        "parameters": [
+          {
+            "description": "Из валюты, например USD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "В валюту, например KZT",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_rate_query"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "rate_unknown_currency"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "rate_unavailable"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Курс валюты",
+        "tags": [
+          "rates"
+        ]
+      }
+    },
+    "/reports/categories": {
+      "get": {
+        "description": "Каждая валюта отдельно, переводы не входят.",
+        "operationId": "reportByCategory",
+        "parameters": [
+          {
+            "description": "С этого момента",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "По этот момент включительно",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryTotalResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request, invalid_period"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Итоги по категориям",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/reports/monthly": {
+      "get": {
+        "description": "Посчитаны заранее: новая операция появляется здесь через мгновение после записи.",
+        "operationId": "reportMonthly",
+        "parameters": [
+          {
+            "description": "Месяц, например 2026-12",
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryTotalResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Итоги месяца",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/reports/summary": {
+      "get": {
+        "description": "complete=false: для части сумм курса нет, они перечислены в unconverted.",
+        "operationId": "reportSummary",
+        "parameters": [
+          {
+            "description": "Валюта отчёта, например KZT",
+            "in": "query",
+            "name": "currency",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Месяц, например 2026-12. Или month, или обе даты",
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Первый день",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Последний день, период до года",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "historical: курс дня операции, current: последний курс",
+            "in": "query",
+            "name": "rate",
+            "schema": {
+              "default": "historical",
+              "enum": [
+                "historical",
+                "current"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request, invalid_currency, invalid_rate_mode, period_required, invalid_day, invalid_period, period_too_long, report_too_large"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Итоги в одной валюте",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/transactions": {
+      "get": {
+        "description": "Новые первыми.",
+        "operationId": "listTransactions",
+        "parameters": [
+          {
+            "description": "Только этот счёт, вместе с переводами на него",
+            "in": "query",
+            "name": "account_id",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Только эта категория",
+            "in": "query",
+            "name": "category_id",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "С этого момента",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "По этот момент включительно",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Сколько вернуть",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Сколько пропустить. Для длинной истории лучше cursor",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Значение X-Next-Cursor из прошлого ответа",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TransactionResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "X-Next-Cursor": {
+                "description": "передать в cursor, чтобы получить следующую страницу. Нет заголовка: это последняя",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request, invalid_period, invalid_cursor, cursor_with_offset"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "История операций",
+        "tags": [
+          "transactions"
+        ]
+      },
+      "post": {
+        "description": "Доход это или расход, решает категория.",
+        "operationId": "createTransaction",
+        "parameters": [
+          {
+            "description": "Любая уникальная строка. Повтор с тем же ключом не создаст вторую запись",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransactionRequest"
+              }
+            }
+          },
+          "description": "Операция",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResponse"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "true: такой запрос уже был, вернулась прежняя запись",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request, invalid_amount, idempotency_key_required, idempotency_key_invalid"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "account_not_found, category_not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "idempotency_key_reused"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Записать доход или расход",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/transactions/duplicates": {
+      "get": {
+        "description": "Одна покупка, записанная руками и загруженная из выписки, или два файла с общими датами. Новые первыми.",
+        "operationId": "listDuplicates",
+        "parameters": [
+          {
+            "description": "Сколько пар вернуть",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicatesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Похожие операции",
+        "tags": [
+          "duplicates"
+        ]
+      }
+    },
+    "/transactions/duplicates/ignore": {
+      "post": {
+        "description": "Пара больше не появится. Если это дубль, удалите лишнюю операцию.",
+        "operationId": "ignoreDuplicate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IgnoreDuplicateRequest"
+              }
+            }
+          },
+          "description": "Номера операций пары",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request, not_duplicates"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Это разные операции",
+        "tags": [
+          "duplicates"
+        ]
+      }
+    },
+    "/transactions/export": {
+      "get": {
+        "operationId": "exportTransactions",
+        "parameters": [
+          {
+            "description": "Первый день",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Последний день",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Добавить суммы в этой валюте, например KZT. Тогда обе даты обязательны, период до года",
+            "in": "query",
+            "name": "currency",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV, UTF-8, разделитель точка с запятой"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_day, invalid_period, invalid_currency, period_required, period_too_long, export_too_large"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "export_in_progress",
+            "headers": {
+              "Retry-After": {
+                "description": "через сколько секунд повторить",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "export_busy",
+            "headers": {
+              "Retry-After": {
+                "description": "через сколько секунд повторить",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Скачать операции в CSV",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/transactions/import": {
+      "post": {
+        "description": "Строки с ошибками пропускаются и перечислены в errors, остальные сохраняются.",
+        "operationId": "importCSV",
+        "parameters": [
+          {
+            "description": "Любая уникальная строка. Повтор с тем же ключом не создаст вторую запись",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "description": "CSV с колонками occurred_at,account,category,amount,description",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "CSV с колонками occurred_at,account,category,amount,description",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "file_required, csv_invalid_header, csv_wrong_delimiter, idempotency_key_required, idempotency_key_invalid"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "account_not_found, category_not_found: удалили во время загрузки"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "file_too_large"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Загрузить операции из CSV",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/transactions/import/kaspi": {
+      "post": {
+        "operationId": "importKaspi",
+        "parameters": [
+          {
+            "description": "true: только показать, false: сохранить",
+            "in": "query",
+            "name": "dry_run",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "account_id": {
+                    "description": "Счёт в KZT",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "file": {
+                    "description": "Выписка в PDF",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "account_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Выписка в PDF",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/KaspiPreviewResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KaspiImportResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "dry_run=true: KaspiPreviewResponse, dry_run=false: KaspiImportResponse"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "file_required, invalid_dry_run, invalid_account_id, invalid_account_currency, kaspi_invalid_file, kaspi_unsupported, kaspi_totals_mismatch"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "account_not_found, category_not_found: категорию удалили во время загрузки"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "default_category_kind"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "file_too_large"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Загрузить выписку Kaspi Gold",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/transactions/{id}": {
+      "delete": {
+        "operationId": "removeTransaction",
+        "parameters": [
+          {
+            "description": "Номер операции",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Удалить операцию",
+        "tags": [
+          "transactions"
+        ]
+      },
+      "get": {
+        "operationId": "getTransaction",
+        "parameters": [
+          {
+            "description": "Номер операции",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Одна операция",
+        "tags": [
+          "transactions"
+        ]
+      },
+      "patch": {
+        "operationId": "updateTransaction",
+        "parameters": [
+          {
+            "description": "Номер операции",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTransactionRequest"
+              }
+            }
+          },
+          "description": "Только то, что меняется",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request, nothing_to_update, invalid_amount, category_kind_mismatch, remember_without_category, nothing_to_remember, transfer_same_account, transfer_currency_mismatch"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "not_found, category_not_found, account_not_found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Изменить операцию",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/transfers": {
+      "post": {
+        "description": "В отчёты о доходах и расходах не входит.",
+        "operationId": "createTransfer",
+        "parameters": [
+          {
+            "description": "Любая уникальная строка. Повтор с тем же ключом не создаст вторую запись",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransferRequest"
+              }
+            }
+          },
+          "description": "Перевод",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResponse"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "true: такой запрос уже был, вернулась прежняя запись",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_request, invalid_amount, transfer_same_account, transfer_currency_mismatch, idempotency_key_required, idempotency_key_invalid"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "account_not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "idempotency_key_reused, default_category_kind"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "internal"
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "summary": "Перевод между своими счетами",
+        "tags": [
+          "transactions"
         ]
       }
     }
