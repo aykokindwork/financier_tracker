@@ -17,6 +17,10 @@ KAFKA_BIN = docker compose exec -T kafka /opt/kafka/bin
 KAFKA_ADDR = --bootstrap-server localhost:9092
 DLQ ?= transactions.events.dlq
 
+# -race ищет одновременный доступ к памяти без защиты. Из-за него bcrypt работал в 10 раз дольше,
+# поэтому его внутренние вычисления (blowfish) не отслеживаем. За нашим кодом и самим bcrypt детектор следит.
+RACE = -race -gcflags='golang.org/x/crypto/blowfish=-race=false'
+
 .PHONY: up down run openapi openapi-check rates rates-run rates-fake fake-bank kafka-topic dlq-list dlq-replay \
 	migrate-new migrate-up migrate-down migrate-status \
 	lint vet test cover test-db test-integration test-stress check check-all \
@@ -109,7 +113,7 @@ vet:
 	go vet -tags=integration ./...
 
 test:
-	go test ./... -race -count=1
+	go test ./... $(RACE) -count=1
 
 cover:
 	go test ./... -cover -count=1
@@ -118,13 +122,13 @@ test-db:
 	@$(call create-db,finance_test)
 	@$(call create-db,rates_test)
 
-# -p 1: пакеты по очереди, они делят одну БД
+# Только тесты с базой. Остальные запускает make test
 test-integration: test-db
-	TEST_DB_DSN="$(TEST_DB_DSN)" TEST_RATES_DB_DSN="$(TEST_RATES_DB_DSN)" go test -tags=integration -p 1 ./... -race -count=1
+	TEST_DB_DSN="$(TEST_DB_DSN)" TEST_RATES_DB_DSN="$(TEST_RATES_DB_DSN)" go test -tags=integration ./test/integration $(RACE) -count=1
 
 # повторы для поиска редких гонок
 test-stress: test-db
-	TEST_DB_DSN="$(TEST_DB_DSN)" go test -tags=integration -p 1 ./test/integration -race -count=20 -run Concurrent
+	TEST_DB_DSN="$(TEST_DB_DSN)" go test -tags=integration -p 1 ./test/integration $(RACE) -count=20 -run Concurrent
 
 check: vet test
 
